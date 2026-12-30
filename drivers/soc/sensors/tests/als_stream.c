@@ -199,11 +199,12 @@ static void test_light_gate(void)
 static const SscSuid kAlsSuid = {0x35224c5254436162ull, 0x9b18ad21b20e5f14ull};
 static const SsOps kOps = {.now_ms = op_now, .send = op_send, .may_request = op_may, .publish = op_publish};
 
-static void test_stream_state_machine(int rgb)
+static void test_stream_state_machine(int rgb, int colour)
 {
     SsConfig config;
     ss_defaults(&config);
     config.light_rgb = rgb;
+    config.light_colour = colour;
     SsEngine eng;
     gNowMs = 1000;
     gSentCount = gPublishes = 0;
@@ -237,8 +238,8 @@ static void test_stream_state_machine(int rgb)
     deliver_als_bits(&eng, &kAlsSuid, 0x00000000u, 3);
     assert(gPublishes == 1 && gOut.light_valid == 1);
     assert(gOut.lux == 0u && gOut.light_session == 1u);
-    assert(gOut.changed == (SS_OUT_LIGHT_STATE | SS_OUT_LUX | (rgb ? SS_OUT_COLOUR : 0)));
-    assert(gOut.light.kelvin == (rgb ? float_bits(5300.0f) : 0));
+    assert(gOut.changed == (SS_OUT_LIGHT_STATE | SS_OUT_LUX | (colour ? SS_OUT_COLOUR : 0)));
+    assert(gOut.light.kelvin == (colour ? float_bits(5300.0f) : 0));
 
     /* Direct calibrated lux publication without custom curve clamping. */
     gNowMs += 200;
@@ -315,7 +316,7 @@ static void test_colour_stream(void)
 {
     SsConfig config;
     ss_defaults(&config);
-    assert(config.light_rgb && strcmp(sc_type_name[SC_LIGHT], "rgb") == 0);   /* boards/erhai/board.toml */
+    assert(config.light_rgb && config.light_colour && strcmp(sc_type_name[SC_LIGHT], "rgb") == 0);   /* boards/erhai/board.toml */
     SsEngine eng;
     gNowMs = 1000;
     gPublishes = 0;
@@ -364,8 +365,9 @@ int main(void)
 {
     test_lux_conversion();
     test_light_gate();
-    test_stream_state_machine(0);
-    test_stream_state_machine(1);
+    test_stream_state_machine(0, 0);
+    test_stream_state_machine(1, 1);
+    test_stream_state_machine(1, 0);   /* "wise_rgb", under the panel */
     test_colour_stream();
     test_colour_conversion();
     return 0;

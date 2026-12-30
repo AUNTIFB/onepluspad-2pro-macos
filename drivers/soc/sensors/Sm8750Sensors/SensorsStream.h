@@ -79,7 +79,8 @@ typedef struct {
     uint32_t accel_hz;                   /* SS_ACCEL_HZ */
     SfxAxes axes;                        /* PS_ACCEL_AXES */
     PasConfig stream;                    /* AutoStream's defaults */
-    int light_rgb;                       /* PS_LIGHT_RGB: the light sensor tells the colour */
+    int light_rgb;                       /* PS_LIGHT_RGB: the light comes as SS_RGB_*, not in data[0] */
+    int light_colour;                    /* PS_LIGHT_COLOUR: its colour is the room's */
 } SsConfig;
 void ss_defaults(SsConfig *c);
 

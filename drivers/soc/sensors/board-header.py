@@ -31,6 +31,8 @@ def main(board, output):
         "// SPDX-License-Identifier: BSD-2-Clause-Patent", "#pragma once",
         f'#define PS_ACCEL_AXES {json.dumps(axis_map(sensors["mount_matrix"]))}',
         f'#define PS_TYPE_LIGHT {json.dumps(light)}', f'#define PS_LIGHT_RGB {int(light in ("rgb", "wise_rgb"))}',
+        # Under the panel it reads the panel's own light: with one room, 6900 K behind black, 5800 K behind white, 3100 K behind red.
+        f'#define PS_LIGHT_COLOUR {int(light == "rgb")}',
         f'#define SL_PARTITION {json.dumps(sensors["esp_label"])}',
         f'#define SL_PATH {json.dumps(sensors["esp_path"])}',
         f'#define PS_CONTEXT_BANK {bank}u',

@@ -477,7 +477,7 @@ static void test_bytes(void)
     CHECK(hub[SS_ACCEL].batch_us == -1 && hub[SS_ACCEL].rate_bits == fb(10.0f) && hub[SS_LIGHT].requests == 0);
     // a report written byte for byte (QMI 0x21: TLV 0x01 u64 client id, TLV 0x02 u16 n + {suid, events {1025, timestamp, {data
     // 300.0f, status 3}}}), into the light's stream, an "ambient_light" sensor's: its first sample
-    cfg.light_rgb = 0;
+    cfg.light_rgb = cfg.light_colour = 0;
     fresh(&cfg);
     bring_up(0);
     conditions(1, 0, 1, 1);

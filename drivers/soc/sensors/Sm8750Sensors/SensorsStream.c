@@ -49,6 +49,7 @@ void ss_defaults(SsConfig *c)
     sfx_axes_parse(PS_ACCEL_AXES, &c->axes, &gyro, &mag);
     pas_defaults(&c->stream);
     c->light_rgb = PS_LIGHT_RGB;
+    c->light_colour = PS_LIGHT_COLOUR;
 }
 
 /* ---- the log: a budget per stream (SS_LOG_BURST lines, one more every SS_LOG_REFILL_MS), the lines left out counted ---- */
@@ -454,12 +455,12 @@ static void sample(SsEngine *e, int i, const SscSensorEvent *se, uint64_t at)
     if (i == SS_LIGHT) {
         const int rgb = e->cfg.light_rgb;
         if (se->count < (rgb ? SS_RGB_COUNT : 1)) {ch->malformed++; return;}
-        const SsReading r = {se->data[rgb ? SS_RGB_LUX : 0], rgb ? se->data[SS_RGB_KELVIN] : 0};
+        const SsReading r = {se->data[rgb ? SS_RGB_LUX : 0], e->cfg.light_colour ? se->data[SS_RGB_KELVIN] : 0};
         ch->sample_status = se->status;
         SsLight *l = &e->light;
         l->raw_bits = r.lux;
         l->sample_ms = at;
-        l->sample_valid = ss_lux_valid(r.lux) && (!rgb || sfx_positive(r.kelvin));
+        l->sample_valid = ss_lux_valid(r.lux) && (!e->cfg.light_colour || sfx_positive(r.kelvin));
         if (!l->sample_valid) {l->invalid++; ch->dropped++; return;}
         if (pas_event(s, at) == PAS_EV_DROP) {ch->dropped++; return;}
         l->samples++;
@@ -471,7 +472,7 @@ static void sample(SsEngine *e, int i, const SscSensorEvent *se, uint64_t at)
             ch->sample_session = s->sessions;
             snt_str(line(e, i, &t), "first sample:");
             snt_kd(&t, "lux", sfx_lux(r.lux, 1000));
-            if (rgb) snt_kd(&t, "kelvin", sfx_lux(r.kelvin, 1000));
+            if (r.kelvin) snt_kd(&t, "kelvin", sfx_lux(r.kelvin, 1000));
             snt_kd(&t, "session", s->sessions);
             emit(e, i, &t, at, 0);
         }
