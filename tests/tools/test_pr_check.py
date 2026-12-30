@@ -861,6 +861,46 @@ class PrCheckTests(unittest.TestCase):
             self.assertIn(f'FAIL tests {self.head(repo)}:TURNIPMETAL: cannot fetch the pinned input',
                           res.stdout)
 
+    def test_a_repository_that_builds_on_this_one_is_held_to_these_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve()
+            run_git(repo, 'init', '-q', '-b', 'main')
+            run_git(repo, 'config', 'user.name', 'Test')
+            run_git(repo, 'config', 'user.email', 'test@example.invalid')
+            commit = subprocess.run(['git', '-C', REPO, 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+            spdx = '# SPDX-License-Identifier: BSD-2-Clause-Patent\n'
+            for name, text in (('CONTRIBUTING.en.md', '<!-- SPDX-License-Identifier: BSD-2-Clause-Patent -->\n# Contributing\n'),
+                               ('pins/core.lock.toml', f'{spdx}[core]\nurl = "file:///nowhere"\ncommit = "{commit}"\n'),
+                               ('REUSE.toml', spdx + 'version = 1\n[[annotations]]\npath = ["firmware/**", "*.cfg"]\n'
+                                              'SPDX-License-Identifier = "LicenseRef-Stock"\n')):
+                path = repo / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(text, encoding='utf-8')
+            run_git(repo, 'add', '.')
+            run_git(repo, 'commit', '-q', '-m', 'board: the first files')
+            run_git(repo, 'checkout', '-q', '-b', 'feat')
+            for name, text in (('firmware/a/b.bin', b'\0\1'), ('top.cfg', b'x\n'), ('board/deep.cfg', b'x\n'),
+                               ('tests/host-tests.toml', f'''{spdx}[[test]]
+name = "shared"
+paths = ["firmware/"]
+needs = ["CORE"]
+run = "git -C $CORE cat-file -e {commit}:tools/pr-check"
+'''.encode())):
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(text)
+            run_git(repo, 'add', '.')
+            run_git(repo, 'commit', '-q', '-m', 'board: add its firmware')
+            env = {**os.environ, 'XDG_CACHE_HOME': str(repo / 'cache')}
+            env.pop('CORE', None)
+            out = self.run_check(repo, '--base', 'main', env=env).stdout
+            self.assertEqual([line for line in out.splitlines() if line.startswith('FAIL')],
+                             [line for line in out.splitlines() if line.startswith('FAIL hygiene board/deep.cfg: no SPDX')], out)
+            self.assertIn('1 FAIL in 1 commits (1 host test runs)', out)
+            review = self.run_check(repo, '--review', '--base', 'main').stdout
+            self.assertIn('## Design rules', review)
+            self.assertIn((REPO / 'docs/contributing-examples.en.md').read_text(encoding='utf-8'), review)
+
     def head(self, repo):
         return subprocess.run(['git', '-C', repo, 'rev-parse', '--short=7', 'HEAD'], capture_output=True,
                               text=True).stdout.strip()
