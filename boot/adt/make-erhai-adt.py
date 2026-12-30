@@ -55,6 +55,9 @@ def main():
         config['payload']['adt']['root_match_volume_uuid'] = a.root_volume_uuid.upper()
     nodes = load_toml(DEVICE / 'configs/k27-gop-display.toml').get('arm-io', {})
     extra = [devicetree.platform_node(name, table) for name, table in nodes.items()]
+    # Without this key CoreBrightness takes the machine for one with a colour sensor and offers True Tone even while no light sensor
+    # reports a colour, which tints the panel warm for good. A light sensor that does report one says so itself, with its crgb property.
+    extra.append(devicetree.platform_node('aop', {'iop-aop-nub': {'als': {'u32': {'als-supports-color': 0}}}}))
     # macOS H4 metadata. The opt-in Sm8750Bluetooth worker supplies the private
     # address to this node and its registered IOService; no Apple UART driver matches it.
     extra.append(devicetree.node('bluetooth', [('device_type', b'bluetooth\0'),
