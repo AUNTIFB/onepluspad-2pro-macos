@@ -21,6 +21,9 @@ The second form prints the prompt of the adversarial self-review: the rules of C
 output to a model in a new session with no other context, and address every objection before you open the pull
 request. The rule files are read from BASE, so a branch cannot change the rules it is checked against.
 
+A repository of a board that builds on this one runs the same checker from a checkout of this one, in its own directory. It
+has no review prompt: the rules it is held to are those beside the checker.
+
 The third form checks that a pre-code plan file answers all four questions of CONTRIBUTING.en.md and prints a prompt
 to challenge the plan in a fresh session before writing code.
 """
@@ -51,6 +54,7 @@ REVIEW_SECTIONS = ('Purpose and method', 'Design rules', 'What is not merged', '
 PLAN_SECTIONS = ('Purpose and method', 'Before writing code', 'Design rules', 'What is not merged',
                  'Regression and performance')
 EXAMPLES = 'docs/contributing-examples.en.md'
+REVIEW_PROMPT = '.github/review-prompt.md'
 TEST_DIRS = {'tests', 'Test', 'test'}
 
 SUBJECT = re.compile(r'[a-z][a-z0-9_.+-]*(?:(?:/|, )[a-z][a-z0-9_.+-]*)*: \S')
@@ -113,8 +117,8 @@ the failure it addresses actually occurs in the real system.
 End with one verdict line, PROCEED, REVISE or OPEN DESIGN ISSUE, then the objections most important first.
 """
 
-ROOT = Path(subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True).stdout.strip()
-            or Path(__file__).resolve().parents[1])
+HOME = Path(__file__).resolve().parents[1]
+ROOT = Path(subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True).stdout.strip() or HOME)
 findings = []
 tests_run = 0
 
@@ -144,12 +148,19 @@ def show(rev, path):
     return text.split('\n') if text is not None else []
 
 
-def rule_file(base, path):
-    """A rule file as BASE has it, or the working tree's copy before BASE has one."""
-    text = git('show', f'{base}:{path}', check=False)
+def own_file(base, path):
+    """A file as BASE has it, or the working tree's copy without a BASE or before BASE has one."""
+    text = git('show', f'{base}:{path}', check=False) if base else None
     if text is None and (ROOT / path).is_file():
         text = (ROOT / path).read_text(encoding='utf-8')
     return text
+
+
+def rule_file(base, path):
+    """A rule file of this repository, or of the checker's when this one has no rules of its own."""
+    if own_file(base, REVIEW_PROMPT) is None and (HOME / path).is_file():
+        return (HOME / path).read_text(encoding='utf-8')
+    return own_file(base, path)
 
 
 class File:
@@ -667,14 +678,24 @@ def check_history(commits, diffs):
                 added[f.new][text] = (short, subject)
 
 
+def reuse_annotations(head):
+    """What matches the paths that REUSE.toml gives a licence, as reuse.software/spec-3.3 writes them: ** also crosses a /."""
+    notes = tomllib.loads(git('show', f'{head}:REUSE.toml', check=False) or '').get('annotations', [])
+    paths = [p for note in notes if note.get('SPDX-License-Identifier')
+             for p in ([note['path']] if isinstance(note['path'], str) else note['path'])]
+    return re.compile('|'.join(''.join({'**': '.*', '*': '[^/]*'}.get(part) or re.escape(part)
+                                       for part in re.split(r'(\*\*|\*)', path)) for path in paths) or r'(?!)')
+
+
 def check_hygiene(base, head, files_added):
     out = git('diff', '--check', f'{base}...{head}', check=False) or ''
     for line in out.splitlines():
         match = re.match(r'(.+?):(\d+): (.+?)\.?$', line)
         if match:
             report('FAIL', 'hygiene', f'{match[1]}:{match[2]}', f'{match[3]}; remove it (git diff --check)')
+    annotated = reuse_annotations(head)
     for path, binary in files_added:
-        if path.startswith('LICENSES/'):
+        if path.startswith('LICENSES/') or annotated.fullmatch(path):
             continue
         licensed = git('cat-file', '-e', f'{head}:{path}.license', check=False) is not None
         if binary and not licensed:
@@ -935,7 +956,7 @@ def design_issue_value(text):
 
 
 def check_template(base, body_path):
-    template = rule_file(base, '.github/pull_request_template.md')
+    template = own_file(base, '.github/pull_request_template.md')
     if template is None:
         report('NOTE', 'template', '.github/pull_request_template.md', 'skipped: the base has no template')
         return
@@ -1020,6 +1041,7 @@ HEREDOC = re.compile(r'<<-?\s*([\'"]?)(\w+)\1')
 INPUTS = {
     'APFSPROGS': {'pin': ('pins/image-tools.lock.toml', 'apfsprogs'), 'about': 'a git store of the apfsprogs commit'},
     'TURNIPMETAL': {'pin': ('pins/turnipmetal.lock.toml', 'source'), 'about': "a git store of the TurnipMetal commit"},
+    'CORE': {'pin': ('pins/core.lock.toml', 'core'), 'about': 'a git store of the commit of this project a board builds on'},
     'KERNEL_COLLECTION': {'about': 'the kernel collection tools/build links from the tested commit, with its .natives.json beside it'},
 }
 
@@ -1069,18 +1091,24 @@ def input_cache():
 
 
 def fetch_input(rev, name, pin):
-    """A git object store under input_cache() that holds the commit a pins/ table names at rev, fetching it once."""
+    """A git object store that holds the commit a pins/ table names at rev: the checker's own, or one under input_cache(), which
+    fetches it once."""
     lock, key = pin
     text = git('show', f'{rev}:{lock}', check=False)
     if text is None:
         raise RuntimeError(f'{lock} is not in the tree')
     entry = tomllib.loads(text)[key]
+
+    def holds(store):
+        return subprocess.run(['git', '-C', store, 'cat-file', '-e', entry['commit'] + '^{commit}'],
+                              capture_output=True).returncode == 0
+
+    if holds(HOME):
+        return str(HOME)
     store = input_cache() / f'{name}.git'
     if not (store / 'HEAD').is_file():
         subprocess.run(['git', 'init', '-q', '--bare', store], check=True)
-    present = subprocess.run(['git', '-C', store, 'cat-file', '-e', entry['commit'] + '^{commit}'],
-                             capture_output=True).returncode == 0
-    if not present:
+    if not holds(store):
         url = entry.get('url') or entry['git']
         done = subprocess.run(['git', '-C', store, 'fetch', '-q', '--depth', '1', '--no-tags', url, entry['commit']],
                               capture_output=True, text=True, errors='replace')
@@ -1265,14 +1293,6 @@ def rule_sections(rules, titles, examples=None):
     return out
 
 
-def plan_rule_file(base, path):
-    """A rule file from BASE, or for a plan written outside a checkout, the copy beside this script."""
-    if base:
-        return rule_file(base, path)
-    return next((p.read_text(encoding='utf-8') for p in (ROOT / path, Path(__file__).resolve().parents[1] / path)
-                 if p.is_file()), None)
-
-
 def check_plan(plan_path, base=None):
     path = Path(plan_path)
     if not path.is_file():
@@ -1301,8 +1321,8 @@ def check_plan(plan_path, base=None):
         print(f'pr-check: {len(failed)} FAIL in plan {plan_path}; answer all four questions and run '
               'tools/pr-check --plan again')
         sys.exit(1)
-    rules = plan_rule_file(base, 'CONTRIBUTING.en.md') or sys.exit('pr-check: CONTRIBUTING.en.md not found')
-    out = rule_sections(rules, PLAN_SECTIONS, plan_rule_file(base, EXAMPLES))
+    rules = rule_file(base, 'CONTRIBUTING.en.md') or sys.exit('pr-check: CONTRIBUTING.en.md not found')
+    out = rule_sections(rules, PLAN_SECTIONS, rule_file(base, EXAMPLES))
     out.append(PLAN_PROMPT.rstrip() + '\n')
     out.append('## Plan\n\n' + raw.strip() + '\n')
     sys.stdout.write('\n'.join(out))
@@ -1310,7 +1330,7 @@ def check_plan(plan_path, base=None):
 
 def review(base, head, merge_base, body_path):
     rules = rule_file(base, 'CONTRIBUTING.en.md') or sys.exit('pr-check: CONTRIBUTING.en.md not found')
-    prompt = rule_file(base, '.github/review-prompt.md') or sys.exit('pr-check: .github/review-prompt.md not found')
+    prompt = rule_file(base, REVIEW_PROMPT) or sys.exit(f'pr-check: {REVIEW_PROMPT} not found')
     text = re.search(r'^```text\n(.*?)^```', prompt, re.S | re.M) or sys.exit('pr-check: no ```text block in '
                                                                             '.github/review-prompt.md')
     out = rule_sections(rules, REVIEW_SECTIONS, rule_file(base, EXAMPLES))
