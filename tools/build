@@ -1460,12 +1460,10 @@ def bundle(output, inputs, layout, recipe=None, esp_files=None, dry_run=False, d
     print(f'Bundle: {final}')
     if update_only:
         print('Preview the update (read-only):')
-        print('  ' + shlex.join(['python3', 'tools/install', 'update', '--serial', 'SERIAL',
-                                 '--bundle', str(final), '--work', '/path/to/private-update']))
+        print('  ' + shlex.join(['tools/install', 'update', '--bundle', str(final), '--work', '/path/to/private-update']))
         return
     print('Preview the installation (read-only), then add --erase-android to install:')
-    print('  ' + shlex.join(['python3', 'tools/install', '--serial', 'SERIAL', '--bundle', str(final),
-                             '--layout', layout, '--work', '/path/to/private-install']))
+    print('  ' + shlex.join(['tools/install', '--bundle', str(final), '--work', '/path/to/private-install']))
 
 
 def main():
