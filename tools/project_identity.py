@@ -50,17 +50,19 @@ def version():
     return (repository() / 'VERSION').read_text().strip()
 
 
-# git archive fills this in (.gitattributes export-subst), so a release's source archive knows its commit without .git.
-ARCHIVED = '$Format:%H$'
+def archived(repo):
+    """The commit of a repository's source archive, which git archive writes into .commit; None in a checkout."""
+    file = repo / '.commit'
+    commit = file.read_text().split()[-1] if file.is_file() else '$'
+    return None if commit.startswith('$') else commit[:12]
 
 
 def revision():
     # The builder passes the revision into its containers, which cannot read a worktree's git directory.
     if os.environ.get('PROJECT_REVISION'):
         return os.environ['PROJECT_REVISION']
-    if repository() == ROOT and not ARCHIVED.startswith('$'):
-        return ARCHIVED[:12]
-    return subprocess.check_output(['git', '-C', repository(), 'rev-parse', '--short=12', 'HEAD'], text=True).strip()
+    return archived(repository()) or subprocess.check_output(
+        ['git', '-C', repository(), 'rev-parse', '--short=12', 'HEAD'], text=True).strip()
 
 
 def firmware():

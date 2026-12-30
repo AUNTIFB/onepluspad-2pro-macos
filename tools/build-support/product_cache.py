@@ -389,8 +389,15 @@ def prune(cache_root, keep=DEFAULT_KEEP):
 
 @functools.cache
 def _sources(root):
-    listing = subprocess.run(['git', '-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-                             check=True, stdout=subprocess.PIPE).stdout
+    archived = runpy.run_path(str(ROOT / 'tools/project_identity.py'))['archived']
+    archive = next((directory for directory in (root, *root.parents) if archived(directory)), None)
+    git = ['git', '-C', root]
+    with tempfile.TemporaryDirectory() as empty:
+        if archive:   # its .gitignore holds as in a checkout, and git reads that only for a repository
+            subprocess.run(['git', 'init', '-q', '--bare', empty], check=True)
+            git += ['--git-dir', empty, '--work-tree', archive]
+        listing = subprocess.run([*git, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+                                 check=True, stdout=subprocess.PIPE).stdout
     # Ordered by path components, as Path objects sort.
     return sorted({os.fsdecode(name) for name in listing.split(b'\0') if name}, key=lambda name: name.split('/'))
 

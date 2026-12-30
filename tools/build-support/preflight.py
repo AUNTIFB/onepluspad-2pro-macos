@@ -27,7 +27,7 @@ DOCKER_GIB = 8
 
 # (program, Debian/Ubuntu package, what calls it on the host, required_in_prebuilt)
 PROGRAMS = [
-    ('git', 'git', 'pinned source checkouts', False),
+    ('git', 'git', 'the lists of sources, and pinned checkouts', True),
     ('patch', 'patch', 'source patch series', False),
     ('dpkg-deb', 'dpkg', 'pinned Ubuntu packages', True),
     ('zstd', 'zstd', 'prebuilt release archives', True),

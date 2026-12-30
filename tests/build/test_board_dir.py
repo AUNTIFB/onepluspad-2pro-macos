@@ -156,6 +156,22 @@ class BoardDirectory(unittest.TestCase):
         for name in ('keys', 'kernel', 'stage0', 'firmware'):
             self.assertEqual(here[name], there[name], name)
 
+    def test_a_source_archive_has_the_commit_and_the_keys_of_its_checkout(self):
+        for name in ('.commit', '.gitattributes', '.gitignore'):
+            shutil.copy(REPO / name, self.root)
+        subprocess.run(['git', '-C', self.root, 'add', '-A'], check=True)
+        subprocess.run(['git', '-C', self.root, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q',
+                        '-m', 'board: name the commit in source archives'], check=True)
+        with tempfile.TemporaryDirectory(prefix='archive-') as other:
+            archive = subprocess.run(['git', '-C', self.root, 'archive', 'HEAD'], check=True, stdout=subprocess.PIPE).stdout
+            subprocess.run(['tar', '-xC', other], input=archive, check=True)
+            (Path(other) / 'drivers/lamp/__pycache__').mkdir()
+            (Path(other) / 'drivers/lamp/__pycache__/compile.pyc').write_text('ignored')
+            there = self.probe(Path(other).resolve() / 'board')
+        here = self.probe()
+        for name in ('identity', 'keys', 'kernel', 'stage0', 'firmware'):
+            self.assertEqual(here[name], there[name], name)
+
     def test_what_is_released_for_the_board_is_its_repository_s(self):
         script = ("import runpy, sys; p = runpy.run_path(sys.argv[1] + '/tools/project_identity.py'); "
                   "print(p['RELEASES'], p['version'](), p['stage'](__import__('pathlib').Path(sys.argv[2])))")
