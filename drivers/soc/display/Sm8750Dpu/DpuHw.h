@@ -92,11 +92,11 @@ constexpr uint32_t kCtlTop = 0x014, kCtlFlush = 0x018, kCtlStart = 0x01c, kCtlSw
                    kCtlIntfFlush = 0x110, kCtlPeriphFlush = 0x128, kCtlPipeActive = 0x12c, kCtlLayerActive = 0x130,
                    kCtlIntfMaster = 0x134, kCtlDspp0Flush = 0x13c;
 // CTL_TOP: bit 17 command mode (else video), bits 31:28 the VM group id (msm writes 0xf). CTL_FLUSH: LM0..7 bits 6,7,8,9,10,20,21,27;
-// bit 17 the CTL itself; 22 DSC, 23 MERGE_3D, 29 DSPP, 30 PERIPH, 31 INTF (the sub-flush registers say which instance; bit 4 of a
-// DSPP's is PCC). The hardware clears a bit when its registers latched, at the next frame start in video mode.
+// bit 17 the CTL itself; 22 DSC, 23 MERGE_3D, 29 DSPP, 30 PERIPH, 31 INTF (the sub-flush registers say which instance; of a DSPP's,
+// bit 4 is PCC and 8 SPR). The hardware clears a bit when its registers latched, at the next frame start in video mode.
 constexpr unsigned kLmFlushBit[8] = {6, 7, 8, 9, 10, 20, 21, 27};
 constexpr uint32_t kFlushCtl = 1u << 17, kFlushDsc = 1u << 22, kFlushMerge3d = 1u << 23, kFlushDspp = 1u << 29, kFlushPeriph = 1u << 30,
-                   kFlushIntf = 1u << 31, kDsppFlushPcc = 1u << 4;
+                   kFlushIntf = 1u << 31, kDsppFlushPcc = 1u << 4, kDsppFlushSpr = 1u << 8;
 
 // --------------------------------------------------------------------------------------------------------------------- LM
 // LM0..7 at 0x44000 + 0x1000 n, pairs 0/1 2/3 4/5 6/7; LM n feeds PINGPONG n; LM0..3 have DSPP0..3 (msm catalog).
@@ -123,6 +123,13 @@ constexpr unsigned kDsppCount = 4;
 constexpr uint32_t kPcc = 0x1700, kGc = 0x17c0;
 constexpr uint32_t kPccCoef[3][3] = {{0x10, 0x1c, 0x28}, {0x14, 0x20, 0x2c}, {0x18, 0x24, 0x30}};   // [out][in]
 constexpr uint32_t kPccWordMask = 0x3ffffu;
+// SPR 2.0, the sub-pixel rendering of a panel that takes 4:2:2: +0x15400 of DSPP0, 0x1000 less for each next one (sun-sde-common.dtsi
+// qcom,sde-dspp-spr-off). The configuration words of msm's sde_hw_reg_dma_v1_color_proc.c, the control word last: its bit 0 enables.
+constexpr uint32_t kSpr = 0x15400, kSprBack = 0x1000, kSprControl = 0x04;
+constexpr uint32_t kSprWords[] = {0x08, 0x20, 0x24, 0x28, 0x2c, 0x30, 0x34, 0x38, 0x3c, 0x40, 0x44, 0x48, 0x4c, 0x50, 0x60,
+                                  0x64, 0x68, 0x70, 0x74, 0x7c, 0xa0, 0xa4, 0xa8, 0xac, 0xb0, 0xb4, 0xb8, 0xbc, 0xc0, 0xc4, 0xc8, 0xcc,
+                                  0xd0, 0xd4, 0xd8, 0xdc, kSprControl};
+constexpr uint64_t sprReg(unsigned d, uint32_t off) { return kMdp + kDsppBase + uint64_t(kDsppStride - kSprBack) * d + kSpr + off; }
 
 inline int32_t pccSignedQ15(uint32_t raw)
 {
@@ -152,7 +159,7 @@ uint32_t armPath(Io &io, unsigned ctl, Store wr)
   }
   for (unsigned d = 0; d < kDsppCount; ++d)
     if (lms & (1u << d)) {
-      wr(b + kCtlDspp0Flush + 4 * d, kDsppFlushPcc);
+      wr(b + kCtlDspp0Flush + 4 * d, kDsppFlushPcc | (io.rd(sprReg(d, kSprControl)) & 1u ? kDsppFlushSpr : 0));
       flush |= kFlushDspp;
     }
   wr(b + kCtlIntfFlush, io.rd(b + kCtlIntfActive));

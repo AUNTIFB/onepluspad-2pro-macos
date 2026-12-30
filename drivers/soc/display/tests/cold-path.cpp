@@ -358,6 +358,7 @@ static Boot boot(Model &m, uint32_t ahbCfg = kAhbOnXo)
   b.words[kVbif + kVbifClkOn] = 0;
   for (unsigned k = 0; k < kVbifWords; ++k) b.set(m, kVbif + vbifWord(k), pattern(kVbif + vbifWord(k)));
   for (unsigned k = 0; k < kDpu.n; ++k) b.set(m, kMdss + kDpu.off[k], pattern(kMdss + kDpu.off[k]));
+  for (unsigned d = 0; d < kDsppCount; ++d) b.set(m, sprReg(d, kSprControl), kPanelCommand);   // on for the panel that takes 4:2:2
   const uint64_t ctl0 = kMdp + kCtlBase;
   for (unsigned c = 0; c < kCtlCount; ++c) b.set(m, kMdp + kCtlBase + kCtlStride * c + kCtlIntfActive, 0);
   b.set(m, ctl0 + kCtlIntfActive, slices::kIntfFlushDsi);
@@ -471,8 +472,8 @@ static void behindTheCommandPanel(bool vbifFails)
     const uint64_t ctl0 = kMdp + kCtlBase;
     CHECK(m.get(ctl0 + kCtlFlush) == (kFlushCtl | kFlushDsc | kFlushDspp | kFlushIntf | 1u << kPipes[0].flushBit | 1u << kPipes[1].flushBit |
                                       1u << kLmFlushBit[0] | 1u << kLmFlushBit[1]));
-    CHECK(m.get(ctl0 + kCtlIntfFlush) == 2 && m.get(ctl0 + kCtlDscFlush) == 1 && m.get(ctl0 + kCtlDspp0Flush) == kDsppFlushPcc &&
-          m.get(ctl0 + kCtlDspp0Flush + 4) == kDsppFlushPcc);
+    CHECK(m.get(ctl0 + kCtlIntfFlush) == 2 && m.get(ctl0 + kCtlDscFlush) == 1 && m.get(ctl0 + kCtlDspp0Flush) == (kDsppFlushPcc | kDsppFlushSpr) &&
+          m.get(ctl0 + kCtlDspp0Flush + 4) == (kDsppFlushPcc | kDsppFlushSpr));
   }
   CHECK(m.storesIn(kDsi[1], kDsi[1] + 0x2000) == 0 && m.storesIn(kTlmm, kTlmm + 0x100000) == 0);
   noViolations(m);

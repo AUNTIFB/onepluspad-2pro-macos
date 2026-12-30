@@ -199,7 +199,7 @@ constexpr uint32_t kCtlWords[] = {kCtlTop, kCtlMerge3dActive, kCtlDscActive, kCt
                                   kCtlCdmActive, kCtlFetchActive, kCtlPipeActive, kCtlLayerActive, kCtlIntfMaster};
 
 struct DpuList {
-  uint32_t off[1024] = {};
+  uint32_t off[1280] = {};
   unsigned n = 0;
   constexpr void add(uint64_t pa) { off[n++] = uint32_t(pa - kMdss); }
 };
@@ -222,6 +222,7 @@ constexpr DpuList dpuList()
     const uint64_t b = kMdp + kDsppBase + kDsppStride * d;
     for (unsigned k = 0; k < 13; ++k) l.add(b + kPcc + 4 * k);
     l.add(b + kGc);
+    for (uint32_t w : kSprWords) l.add(sprReg(d, w));
   }
   for (unsigned p = 0; p < kPingpongs; ++p)
     for (unsigned k = 0; k < 6; ++k) l.add(kMdp + kPpBase + kPpStride * p + kPpDither + 4 * k);

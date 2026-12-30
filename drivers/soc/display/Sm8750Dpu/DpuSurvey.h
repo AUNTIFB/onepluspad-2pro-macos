@@ -38,7 +38,7 @@ struct LmRegs {
 };
 struct DsppRegs {
   uint32_t pcc[13];   // +0x1700 .. +0x1730: enable, then the constant and matrix words
-  uint32_t gcEnable, gcSwap;
+  uint32_t gcEnable, gcSwap, spr;
 };
 // The words the cold path programs (DpuColdLink.h, after msm dpu_hw_dsc_1_2.c and dsi_phy_7nm.c) that the rest of the survey does
 // not show: read once at boot, with the boot chain's display running, to check the computed image against them.
@@ -252,6 +252,7 @@ void surveyDpu(Survey &s, Load load)
     for (unsigned k = 0; k < 13; ++k) s.dspps[i].pcc[k] = rd(b + kPcc + 4 * k);
     s.dspps[i].gcEnable = rd(b + kGc);
     s.dspps[i].gcSwap = rd(b + kGc + 0x1c);
+    s.dspps[i].spr = rd(sprReg(i, kSprControl));
   }
   for (unsigned i = 0; i < 4; ++i) {
     s.merge3d[i][0] = rd(kMdp + kMerge3dBase[i]);
