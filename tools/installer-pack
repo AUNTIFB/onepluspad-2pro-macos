@@ -156,8 +156,8 @@ def main():
             subprocess.run(['mcopy', '-i', image, '-o', out / name, '::/EFI/DARWIN/' + name], check=True)
         subprocess.run(['mcopy', '-i', image, *(out / name for name in SCAN_FILES.values()), '::/' + SCAN], check=True)
         add('esp', image)
-    manifest = dict(format=UPDATE_FORMAT if args.update_only else 2, layout=args.layout, model=args.model, **version,
-                    store_bytes=store_bytes, files=files)
+    manifest = dict(format=UPDATE_FORMAT if args.update_only else 2, layout=args.layout, model=args.model,
+                    android_gib=args.android_gib, linux_gib=args.linux_gib, **version, store_bytes=store_bytes, files=files)
     (out / 'install.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(out / 'install.json')
     print('Private bundle: contains Apple and possibly per-device inputs. Do not publish it.')

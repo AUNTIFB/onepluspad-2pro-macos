@@ -51,6 +51,7 @@ from layout import (
     validate_own,
 )
 import boot_slot
+import connected
 import identity
 import isc_volumes
 import sensors
@@ -1542,11 +1543,12 @@ class Installer:
 def cli(argv=None):
     p = argparse.ArgumentParser(description='Standalone Erhai installer. Default: read-only plan.')
     p.add_argument('action', nargs='?', choices=('inspect', 'install', 'resume', 'update', 'restore-android'), default='install')
-    p.add_argument('--serial', required=True)
+    p.add_argument('--serial', help='The device (default: the one of this board that is connected in fastboot; '
+                                    'resume: the one it was installing)')
     p.add_argument('--bundle', type=Path, help='Local bundle produced by tools/installer-pack')
-    p.add_argument('--layout', choices=LAYOUTS, default='macos')
-    p.add_argument('--android-gib', type=int, help='install: Android userdata size in GiB (default: board minimum)')
-    p.add_argument('--linux-gib', type=int, help='install: total Linux (rootfs + data) size in GiB (default: 50/50 split)')
+    p.add_argument('--layout', choices=LAYOUTS, help='install: what the disk holds afterwards (default: what the bundle is for)')
+    p.add_argument('--android-gib', type=int, help='install: Android userdata size in GiB (default: the bundle\'s)')
+    p.add_argument('--linux-gib', type=int, help='install: total Linux (rootfs + data) size in GiB (default: the bundle\'s)')
     p.add_argument('--keep-android-linux', action='store_true',
                    help='install: keep every partition before macOS (Android userdata, Linux) and its data; replace '
                         'only the macOS partitions and their contents. Executes with --execute')
@@ -1556,7 +1558,7 @@ def cli(argv=None):
     p.add_argument('--backup', type=Path, help='Saved backup directory for restore-android')
     p.add_argument('--android-backup', type=Path, help='Original full boot_a.img/init_boot_a.img/vendor_boot_a.img')
     p.add_argument('--installer-image', type=Path, help='RAM image, required for restore without a bundle')
-    p.add_argument('--port', help='Override the USB ACM path selected by the tablet serial number')
+    p.add_argument('--port', help='Override the USB ACM path selected by the serial number')
     p.add_argument('--fastboot', default='fastboot', help='Fastboot executable')
     p.add_argument('--erase-android', action='store_true', help='Execute the printed transaction (install/restore destroy data)')
     p.add_argument('--execute', action='store_true',
@@ -1584,13 +1586,31 @@ def cli(argv=None):
         p.error('--reinstall-system applies to update')
     if args.next_boot and args.action not in ('install', 'resume'):
         p.error('--next-boot applies to install and resume')
+    if (args.android_gib is not None or args.linux_gib is not None) and args.action != 'install':
+        p.error('--android-gib and --linux-gib apply to install')
+    if args.bundle and not (args.bundle / 'install.json').is_file():
+        p.error(f'--bundle {args.bundle}: no install.json there')
+    # What the bundle was built for is what it installs.
+    built = json.loads((args.bundle / 'install.json').read_text()) if args.bundle else {}
+    args.layout = args.layout or built.get('layout') or 'macos'
+    if args.action == 'install' and args.layout == built.get('layout'):
+        args.android_gib = built.get('android_gib') if args.android_gib is None else args.android_gib
+        args.linux_gib = built.get('linux_gib') if args.linux_gib is None else args.linux_gib
     if args.next_boot and args.action == 'install' and args.next_boot not in LAYOUT_SYSTEMS[args.layout]:
         p.error(f'--next-boot {args.next_boot} is not in layout {args.layout} '
                 f'(available: {", ".join(LAYOUT_SYSTEMS[args.layout])})')
-    if (args.android_gib is not None or args.linux_gib is not None) and args.action != 'install':
-        p.error('--android-gib and --linux-gib apply to install')
     if args.linux_gib is not None and 'linux' not in LAYOUT_SYSTEMS[args.layout]:
         p.error(f'--linux-gib requires a Linux layout (not {args.layout})')
+    if args.serial is None and args.action == 'resume':
+        state = args.work / 'install-state.json'
+        if not state.is_file():
+            p.error(f'--work {args.work}: no interrupted installation there')
+        args.serial = json.loads(state.read_text())['serial']
+    if args.serial is None:
+        try:
+            args.serial, _ = connected.only(args.fastboot)
+        except ValueError as error:
+            p.error(str(error))
     if not re.fullmatch(r'[A-Za-z0-9_-]+', args.serial):
         p.error('Invalid serial')
     os.umask(0o077)
@@ -1605,7 +1625,7 @@ def cli(argv=None):
         try:
             getattr(app, args.action.replace('-', '_'))()
         except ValueError as refusal:
-            if not app.apply and args.action == 'update':
+            if not app.apply:
                 try:
                     app.finish_preview()
                 except Exception as exit_error:

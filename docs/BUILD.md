@@ -107,7 +107,7 @@ tools/build bundle --prebuilt auto --layout macos \
 | `--layout` | 上表四种之一。安装时要用同一个布局 |
 | `--model` | 平板型号：`opd2413`（默认，一加平板 2 Pro）、`opd2409`（OPPO Pad 4 Pro）、`opd2415`（OnePlus Pad 3）。各型号原厂分区表里 `super` 的大小不同，macOS 分区的大小也就不同，OnePlus Pad 3 还用自己的 Wi‑Fi 板级数据，所以安装包只适用于构建时的型号 |
 | `--disk-gib 256` | **256 GB 机型必须加。** 不加时按 512 GB 构建，安装器会拒绝这个安装包。256 GB 机型的实际扇区数不都一样，构建前先[读出扇区数](#容量与分区) |
-| `--android-gib N`、`--linux-gib N` | 可选，自定 Android `userdata`（至少 16）和 Linux 总大小（大于 60，其中系统固定 60，全新安装建议至少 68）的 GiB 数。用了的话，安装时要传同样的值 |
+| `--android-gib N`、`--linux-gib N` | 可选，自定 Android `userdata`（至少 16）和 Linux 总大小（大于 60，其中系统固定 60，全新安装建议至少 68）的 GiB 数。安装时按安装包里记的值 |
 | `--inputs` | 可以是新建的空目录。下载的预构建包放在其中的 `prebuilt/v<版本>/`，构建产物缓存放在 `products/` |
 | `--output` | 必须在源码目录之外。最好和 `--inputs` 在同一个文件系统上，否则系统盘的缓存会再复制一份到 `--inputs` |
 | `--recipe` | 可选，设定账户、语言和区域（区域决定 Wi‑Fi 国家码），见上面的“语言与地区” |
@@ -132,7 +132,7 @@ Preflight found 2 problem(s); nothing was built:
 ==> Install bundle
 Bundle: /home/you/erhai-macos/build/bundle-macos
 Preview the installation (read-only), then add --erase-android to install:
-  python3 tools/install --serial SERIAL --bundle /home/you/erhai-macos/build/bundle-macos --layout macos --work /path/to/private-install
+  tools/install --bundle /home/you/erhai-macos/build/bundle-macos --work /path/to/private-install
 ```
 
 `Desktop` 一步最长：下载 Apple 的系统文件（打印进度）、解密，再在一个临时的 Linux 虚拟机里组装系统盘。出错时终端最后是 Python 的错误信息，往上找最后一行 `==>` 就知道是哪一步。用同一个输出目录重新运行同一条命令，已完成的产物会复用，没下载完的文件接着下载。

@@ -120,6 +120,11 @@ class TransportTest(unittest.TestCase):
                 os.close(master)
                 os.close(slave)
 
+    def test_the_udev_rule_is_named_where_it_is(self):
+        # The command runs from any directory, that of a repository without the rule too.
+        rule = shlex.split(transport.RULE_HELP)[4]
+        self.assertTrue(Path(rule).is_absolute() and Path(rule).is_file(), rule)
+
     def test_installer_port_is_chosen_by_tablet_serial(self):
         # The trial boot's macOS debug gadget adds ACM ports with its own serial number next to the installer's.
         ports = {'/dev/ttyACM0': 'ERHAIDBG', '/dev/ttyACM1': 'ERHAIDBG', '/dev/ttyACM2': '28330443'}

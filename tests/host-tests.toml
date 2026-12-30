@@ -1131,6 +1131,11 @@ paths = ["tests/reuse.py", "tests/installer/test_install.py", "tools/installer/"
 run = "python3 tests/installer/test_install.py"
 
 [[test]]
+name = "installer-connected"
+paths = ["tests/installer/test_connected.py", "tools/installer/", "boards/erhai/board.toml"]
+run = "python3 tests/installer/test_connected.py"
+
+[[test]]
 name = "installer-transport"
 paths = ["tests/installer/test_transport.py", "tools/installer/", "boot/installer/init", "boot/installer/server"]
 run = "python3 tests/installer/test_transport.py"

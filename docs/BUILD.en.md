@@ -107,7 +107,7 @@ tools/build bundle --prebuilt auto --layout macos \
 | `--layout` | One of the four above. The installation must use the same layout |
 | `--model` | The tablet model: `opd2413` (default, OnePlus Pad 2 Pro), `opd2409` (OPPO Pad 4 Pro), `opd2415` (OnePlus Pad 3). The stock partition tables give `super` a different size on each, and so the macOS partition, and the OnePlus Pad 3 has Wi‑Fi board data of its own: a bundle serves only the model it was built for |
 | `--disk-gib 256` | **Required on the 256 GB model.** Without it the bundle is built for 512 GB, and the installer refuses it. Not every 256 GB tablet has the same number of sectors: [read it](#capacity-and-partitions) before building |
-| `--android-gib N`, `--linux-gib N` | Optional sizes in GiB for Android's `userdata` (at least 16) and for Linux in total (more than 60, of which the system takes a fixed 60; at least 68 is recommended for a fresh installation). If you use them, pass the same values to the installer |
+| `--android-gib N`, `--linux-gib N` | Optional sizes in GiB for Android's `userdata` (at least 16) and for Linux in total (more than 60, of which the system takes a fixed 60; at least 68 is recommended for a fresh installation). The installer takes them from the bundle |
 | `--inputs` | May be a new, empty directory. Downloaded prebuilt archives go to its `prebuilt/v<version>/`, cached build products to `products/` |
 | `--output` | Must be outside the source directory. Keep it on the same file system as `--inputs`; otherwise the cache keeps a second copy of the system disk in `--inputs` |
 | `--recipe` | Optional; sets the account, language and region (the region sets the Wi‑Fi country); see “Language and region” above |
@@ -132,7 +132,7 @@ Fix them as described under [messages](#while-building) and run again. Each late
 ==> Install bundle
 Bundle: /home/you/erhai-macos/build/bundle-macos
 Preview the installation (read-only), then add --erase-android to install:
-  python3 tools/install --serial SERIAL --bundle /home/you/erhai-macos/build/bundle-macos --layout macos --work /path/to/private-install
+  tools/install --bundle /home/you/erhai-macos/build/bundle-macos --work /path/to/private-install
 ```
 
 The `Desktop` step takes longest: it downloads Apple's system files (printing progress), decrypts them and assembles the system disk inside a temporary Linux virtual machine. On failure the terminal ends with a Python error; the last `==>` line above it names the step. Running the same command again with the same output directory reuses what is finished and resumes unfinished downloads.

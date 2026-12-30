@@ -26,11 +26,11 @@ from sparse import write as sparse_write
 
 RULE = '70-onepluspad-2pro-macos-installer.rules'
 RULE_DIRS = ('/etc/udev/rules.d', '/usr/lib/udev/rules.d', '/lib/udev/rules.d')
-RULE_HELP = (f'  sudo install -m 644 tools/installer/{RULE} /etc/udev/rules.d/\n'
+RULE_HELP = (f'  sudo install -m 644 {shlex.quote(str(Path(__file__).resolve().with_name(RULE)))} /etc/udev/rules.d/\n'
              '  sudo udevadm control --reload')
 ACCESS_HELP = 'This user cannot open the installer USB serial port. Install the udev rule once, then retry:\n' + RULE_HELP
 MODEM_HELP = ('ModemManager is running and would type AT commands into the installer shell. Install the current\n'
-              'udev rule, which keeps it away from the tablet, then retry:\n' + RULE_HELP)
+              'udev rule, which keeps it away from the device, then retry:\n' + RULE_HELP)
 # Raw bytes per transfer command. Each command starts a few processes on the tablet, about a second in all
 # for a 200 MB payload at this size, and one piece still crosses a slow link well within the reply timeout.
 CHUNK = 4 << 20
