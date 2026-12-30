@@ -876,7 +876,8 @@ bool coldWake(unsigned seq, bool *rebuilt)
            on.lastDcs, on.dcsWhy, on.dcsSent, (unsigned long long)(on.us / 1000));
       return false;
     }
-    note("cold #%u: on in %llu ms (%u stores, DCS %u)", seq, (unsigned long long)(on.us / 1000), on.stores, on.dcsSent);
+    note("cold #%u: on in %llu ms (%u stores, DCS %u); spr %08x", seq, (unsigned long long)(on.us / 1000), on.stores, on.dcsSent,
+         gIo.rd(sprReg(__builtin_ctz(gPath.dspps | 0x10), kSprControl)));
     *rebuilt = gColdReached == cold::kMdssOff;
     gColdDown = false;
   }
