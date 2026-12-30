@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- UniXNU-piano development tablets only: an unauthenticated root shell on Sm8750Dwc3's USB port 1 (/dev/sm8750usb, kernel
-     boot argument sm8750-usb-shell=1). Install as /Library/LaunchDaemons/org.erhai.sm8750-usb-shell.plist (root:wheel 644) with
-     the binary at /usr/local/libexec/sm8750-usb-shell (docs/drivers/usb-device-debug.md section 6; configs/userland.toml installs
-     both). Without sm8750-usb-shell=1 the helper exits at once with status 0 and launchd leaves it stopped (SuccessfulExit false). -->
+<!-- An unauthenticated root shell on port 1 of the debug USB device (/dev/sm8750usb). Without the boot argument sm8750-usb-shell=1 the
+     helper exits at once with status 0 and launchd leaves it stopped (SuccessfulExit false). Interactive, as a terminal is: a standard
+     daemon and all it starts run at utility priority, which keeps them off the two fastest cores. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>org.erhai.sm8750-usb-shell</string>
@@ -13,6 +12,7 @@
     <string>/dev/sm8750usb</string>
     <string>/bin/zsh</string>
   </array>
+  <key>ProcessType</key><string>Interactive</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key>
   <dict>
