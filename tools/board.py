@@ -23,17 +23,17 @@ GROUPS = _manifest['group']             # {directory of DRIVERS: what its compil
 
 # Build containers see this repository at /project, and a board from outside it at /board.
 PATHS = tuple(dict.fromkeys((DIR, DRIVERS, FIRMWARE, PINS)))
-_OUTSIDE = not DIR.is_relative_to(REPO)
-_ROOT = Path(os.path.commonpath(PATHS)) if _OUTSIDE else REPO
+OUTSIDE = not DIR.is_relative_to(REPO)
+ROOT = Path(os.path.commonpath(PATHS)) if OUTSIDE else REPO
 
 
 def container_path(path):
-    return Path('/board' if _OUTSIDE else '/project') / path.relative_to(_ROOT)
+    return Path('/board' if OUTSIDE else '/project') / path.relative_to(ROOT)
 
 
 def docker_args():
     """What a container run with this repository at /project needs to find the board."""
-    if not _OUTSIDE:
+    if not OUTSIDE:
         return []
     mounts = [arg for path in PATHS for arg in ('-v', f'{path}:{container_path(path)}:ro')]
     return [*mounts, '-e', f'BOARD_DIR={container_path(DIR)}']
