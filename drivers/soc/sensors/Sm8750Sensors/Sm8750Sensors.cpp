@@ -718,7 +718,7 @@ bool Sm8750AlsService::handleStart(IOService *provider)
   if (!IOHIDEventService::handleStart(provider)) return false;
   setProperty("HIDServiceSupport", kOSBooleanTrue);
   setProperty("Built-In", kOSBooleanTrue);
-  if (PS_LIGHT_RGB) setProperty("crgb", 1, 32);   // CoreBrightness: the events carry a colour, True Tone is available
+  if (PS_LIGHT_COLOUR) setProperty("crgb", 1, 32);   // CoreBrightness: the events carry a colour, True Tone is available
   return true;
 }
 
