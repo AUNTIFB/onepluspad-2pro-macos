@@ -8,6 +8,7 @@ import functools
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -428,11 +429,14 @@ def sources(directory, pattern='*', recursive=True):
 
 
 def hash_paths(state, repo, paths):
-    """Deterministically hash source files, and the sources under directories, relative to repo."""
+    """Deterministically hash source files, and the sources under directories, by their names in repo; a board's from outside it
+    by those in its own repository, as the two lie elsewhere to each other on every computer."""
+    board = runpy.run_path(str(ROOT / 'tools/board.py'))
     for path in paths:
         path = Path(path)
         items = [path] if path.is_file() else sources(path)
         for item in items:
-            relative = os.path.relpath(item, repo)
-            state.update(relative.encode() + b'\0' + item.read_bytes() + b'\0')
+            outside = not item.is_relative_to(repo) and item.is_relative_to(board['ROOT'])
+            name = board['container_path'](item) if outside else os.path.relpath(item, repo)
+            state.update(str(name).encode() + b'\0' + item.read_bytes() + b'\0')
     return state

@@ -67,11 +67,12 @@ class BoardDirectory(unittest.TestCase):
         (self.board / 'modules.toml').write_text(MANIFEST)
         (self.root / 'drivers/lamp/compile.py').write_text('')
         shutil.copy(REPO / 'firmware/vendor/erhai/SecParti.cfg', self.root / 'firmware')
-        for command in (['init', '-q'], ['add', '-A']):
+        for command in (['init', '-q'], ['add', '-A'],
+                        ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'board: first']):
             subprocess.run(['git', '-C', self.root, *command], check=True)
 
-    def probe(self):
-        result = subprocess.run([sys.executable, '-c', PROBE, REPO], env=dict(os.environ, BOARD_DIR=str(self.board)),
+    def probe(self, board=None):
+        result = subprocess.run([sys.executable, '-c', PROBE, REPO], env=dict(os.environ, BOARD_DIR=str(board or self.board)),
                                 stdout=subprocess.PIPE, text=True, check=True)
         return json.loads(result.stdout.splitlines()[-1])
 
@@ -144,6 +145,14 @@ class BoardDirectory(unittest.TestCase):
         found = self.probe()
         self.assertEqual(found['programs'], ['usr/local/bin/erhai-bench'])
         self.assertTrue(found['identity'].startswith('example-macos '))
+
+    def test_a_checkout_elsewhere_has_the_same_keys(self):
+        with tempfile.TemporaryDirectory(prefix='another-place-') as other:
+            shutil.copytree(self.root, Path(other).resolve() / 'deeper/repository')
+            there = self.probe(Path(other).resolve() / 'deeper/repository/board')
+        here = self.probe()
+        for name in ('keys', 'kernel', 'stage0', 'firmware'):
+            self.assertEqual(here[name], there[name], name)
 
     def test_the_option_wants_a_board_directory(self):
         command = [sys.executable, REPO / 'tools/build', '--board-dir']
