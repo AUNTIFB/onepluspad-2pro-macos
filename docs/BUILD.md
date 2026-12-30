@@ -14,7 +14,7 @@
 | 本地编译 | 不编译。启动固件、内核、驱动目标文件、用户态组件和 APFS 工具取自 Release 的预构建包 | 全部组件在本地编译 |
 | 仍在本地做 | 从 Apple 下载系统文件，链接内核集合，组装系统盘，扫描生成信任缓存，打包启动载荷和安装包 | 同左 |
 | 需要 | 见[构建用的电脑](#构建用的电脑) | 另需 Docker、Xcode SDK 和 KDK，见[源码构建](#源码构建) |
-| 输出目录空间 | 35 GiB | 75 GiB，另加 Docker 所在文件系统 8 GiB |
+| 输出目录空间 | 50 GiB | 75 GiB，另加 Docker 所在文件系统 8 GiB |
 
 只有 `bundle` 目标接受 `--prebuilt` 和 `--from-source`；其他目标都从源码构建。
 
@@ -29,7 +29,7 @@
 | 系统 | x86_64 Linux。`/dev/kvm` 存在，当前用户能读写（在 `kvm` 组里） |
 | Python | 3.12 或更新 |
 | 程序 | Ubuntu 24.04 上运行 `sudo apt install git tar cpio dpkg zstd file busybox-static qemu-system-x86 mtools python3-cryptography liblzfse1`。构建开始前的检查会列出缺少的每一项 |
-| 空间 | `--output` 所在的文件系统有 35 GiB 可用空间，并支持稀疏文件（ext4、XFS、Btrfs 都可以）。在同一个输出目录里再次构建需要约 25 GiB |
+| 空间 | `--output` 所在的文件系统有 50 GiB 可用空间，并支持稀疏文件（ext4、XFS、Btrfs 都可以）。在同一个输出目录里再次构建需要约 25 GiB |
 | 网络 | 首次构建从 Apple 的服务器下载约 13 GiB 的系统文件，从本仓的 GitHub Release 下载预构建包 |
 
 预构建模式不需要 Docker、Xcode、KDK，也不需要 Apple 账号。
@@ -117,7 +117,7 @@ tools/build bundle --prebuilt auto --layout macos \
 ```text
 Preflight found 2 problem(s); nothing was built:
   - host: liblzfse not found (... Debian/Ubuntu package liblzfse1)
-  - disk: /home has 20 GiB free; this build needs about 35 GiB
+  - disk: /home has 20 GiB free; this build needs about 50 GiB
 ```
 
 按[出错信息](#构建时)处理后重新运行。之后每一步打印一行 `==>`，成功时最后几行是：

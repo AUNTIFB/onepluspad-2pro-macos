@@ -14,7 +14,7 @@ This page is for developers: the computer route (building a bundle on a computer
 | Local compilation | None. Boot firmware, kernel, driver objects, userland components and APFS tools come from the Release's prebuilt archives | Every component is compiled locally |
 | Still done locally | Downloading Apple's system files, linking the kernel collection, assembling the system disk, scanning for the trust cache, packing the boot payload and the bundle | As on the left |
 | Needs | See [Build computer](#build-computer) | In addition Docker, the Xcode SDKs and the KDK; see [Source build](#source-build) |
-| Output directory space | 35 GiB | 75 GiB, plus 8 GiB on Docker's file system |
+| Output directory space | 50 GiB | 75 GiB, plus 8 GiB on Docker's file system |
 
 Only the `bundle` target accepts `--prebuilt` and `--from-source`; every other target builds from source.
 
@@ -29,7 +29,7 @@ The computer route runs the same flow code as the installer on the tablet: `tool
 | System | x86_64 Linux. `/dev/kvm` exists and the current user can read and write it (is in the `kvm` group) |
 | Python | 3.12 or newer |
 | Programs | On Ubuntu 24.04: `sudo apt install git tar cpio dpkg zstd file busybox-static qemu-system-x86 mtools python3-cryptography liblzfse1`. The check at the start of the build lists everything that is missing |
-| Space | 35 GiB free on the file system of `--output`, which must support sparse files (ext4, XFS and Btrfs do). Building again in the same output directory needs about 25 GiB |
+| Space | 50 GiB free on the file system of `--output`, which must support sparse files (ext4, XFS and Btrfs do). Building again in the same output directory needs about 25 GiB |
 | Network | The first build downloads about 13 GiB of system files from Apple's servers and the prebuilt archives from this repository's GitHub Release |
 
 Prebuilt mode needs no Docker, no Xcode, no KDK and no Apple account.
@@ -117,7 +117,7 @@ The first step checks host programs, KVM, disk space and inputs, lists every pro
 ```text
 Preflight found 2 problem(s); nothing was built:
   - host: liblzfse not found (... Debian/Ubuntu package liblzfse1)
-  - disk: /home has 20 GiB free; this build needs about 35 GiB
+  - disk: /home has 20 GiB free; this build needs about 50 GiB
 ```
 
 Fix them as described under [messages](#while-building) and run again. Each later step prints a `==>` line; a successful build ends with:
