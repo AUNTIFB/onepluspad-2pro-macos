@@ -39,7 +39,7 @@ def place_firmware(root, model=None):
     fw = root / 'Library/Firmware/WCN7860'
     fw.mkdir(parents=True, exist_ok=True)
     for f in firmware(model):
-        src = board()['FIRMWARE'] / 'WCN7860' / f['path']
+        src = board()['firmware']('WCN7860/' + f['path'])
         data = src.read_bytes()
         if len(data) != f['size'] or hashlib.sha256(data).hexdigest() != f['sha256']:
             raise ValueError(f'Bundled Wi-Fi firmware differs from the board manifest: {src}')

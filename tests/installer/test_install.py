@@ -2219,7 +2219,7 @@ class Acceptance(unittest.TestCase):
         (reference / 'soc0').mkdir()
         for name, data in ANDROID_SOC0.items():
             (reference / 'soc0' / name).write_bytes(data)
-        shutil.copytree(sensors.ROM, reference / 'rom', ignore=shutil.ignore_patterns('*.license'))
+        sensors.stock_configuration(reference / 'rom')
         subprocess.run([sys.executable, '-I', str(sensors.GENERATOR), '--rom-config', reference / 'rom',
                         '--persist', reference / 'persist', '--soc0', reference / 'soc0',
                         '--out', reference / 'erhai-sensors.pack'], check=True, capture_output=True)

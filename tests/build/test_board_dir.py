@@ -66,7 +66,6 @@ class BoardDirectory(unittest.TestCase):
         shutil.copy(ERHAI / 'erhai.dts', self.board / 'example.dts')
         (self.board / 'modules.toml').write_text(MANIFEST)
         (self.root / 'drivers/lamp/compile.py').write_text('')
-        shutil.copy(REPO / 'firmware/vendor/erhai/SecParti.cfg', self.root / 'firmware')
         (self.root / 'VERSION').write_text('0.3.0\n')
         for command in (['init', '-q'], ['add', '-A'],
                         ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'board: first']):

@@ -1171,6 +1171,11 @@ paths = ["tests/build/test_board_dir.py", ".commit", ".gitattributes", ".gitigno
 run = "python3 tests/build/test_board_dir.py"
 
 [[test]]
+name = "vendor-firmware"
+paths = ["tests/build/test_vendor_firmware.py", "tools/board.py", "firmware/vendor/", "pins/vendor-firmware.lock.toml", "pins/sensors.lock.toml", "boards/erhai/modules.toml"]
+run = "python3 tests/build/test_vendor_firmware.py"
+
+[[test]]
 name = "build-keys"
 paths = ["tests/build/test_build_keys.py", "tools/build", "tools/build-support/", "boards/", "boot/", "drivers/", "firmware/", "userland/"]
 run = "python3 tests/build/test_build_keys.py"

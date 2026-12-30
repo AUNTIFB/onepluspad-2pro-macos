@@ -11,9 +11,10 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tomllib
 
 REPO = Path(__file__).resolve().parents[2]
-ROM = runpy.run_path(str(REPO / 'tools/board.py'))['FIRMWARE'] / 'sensors'
+BOARD = runpy.run_path(str(REPO / 'tools/board.py'))
 GENERATOR = REPO / 'drivers/soc/sensors/make-erhai-sensor-pack.py'
 PACK = 'EFI/DARWIN/erhai-sensors.pack'
 SPEAKERS = [('media', 'aw_cali.bin'), ('media', 'aw_cali_f0.bin')]
@@ -67,6 +68,14 @@ def unpack_registry(archive, root):
                 target.write_bytes(source.extractfile(member).read())
 
 
+def stock_configuration(root):
+    """The board's stock sensor configuration, the files its pins list, in the layout the generator reads."""
+    for file in tomllib.loads((BOARD['PINS'] / 'sensors.lock.toml').read_text())['file']:
+        target = root / file['path']
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(BOARD['firmware']('sensors/' + file['path']), target)
+
+
 def build(text, stage):
     """Build stage/erhai-sensors.pack from the RAM installer's report and stage/persist.tar."""
     for name in ('persist', 'soc0', 'rom'):
@@ -75,8 +84,7 @@ def build(text, stage):
     (stage / 'soc0').mkdir()
     for name, value in soc0(text).items():
         (stage / 'soc0' / name).write_bytes(value)
-    # The generator reads every file of the configuration tree; the stock files only, without license sidecars.
-    shutil.copytree(ROM, stage / 'rom', ignore=shutil.ignore_patterns('*.license'))
+    stock_configuration(stage / 'rom')
     pack = stage / 'erhai-sensors.pack'
     result = subprocess.run([sys.executable, '-I', GENERATOR, '--rom-config', stage / 'rom',
                              '--persist', stage / 'persist', '--soc0', stage / 'soc0', '--out', pack],
