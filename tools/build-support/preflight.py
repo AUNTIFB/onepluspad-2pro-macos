@@ -17,9 +17,10 @@ import tomllib
 
 REPO = Path(__file__).resolve().parents[2]
 GIB = 1 << 30
-# A complete layout output measured 71 GiB; a prebuilt output needs ~35 GiB; a rebuilt bundle about 23 GiB.
+# A complete layout output measured 71 GiB. Of macOS 27.3.1 the system disk takes 22 GiB on every board, and its copy in the bundle
+# 22 GiB more: a prebuilt output is the two and what is compiled.
 FRESH_OUTPUT_GIB = 75
-PREBUILT_OUTPUT_GIB = 35
+PREBUILT_OUTPUT_GIB = 50
 BUNDLE_OUTPUT_GIB = 25
 # The pinned build container image takes about 3 GB, plus its build layers.
 DOCKER_GIB = 8
