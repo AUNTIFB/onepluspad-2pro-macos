@@ -602,19 +602,19 @@ static inline void erhaiIspSampleRgb(const uint16_t *lin, uint32_t srcW, uint32_
   *outB = erhaiIspClampU32(bv, 0u, 1023u);
 }
 
-// Apply AWB scaling, highlight pre-clamp (prevents magenta clipping under high R/B gains),
-// row-normalized 3x3 linear CCM, and tone/OETF LUT lookup.
+// AWB scaling, row-normalized 3x3 linear CCM, and tone/OETF LUT lookup. A blown highlight has every channel at the raw's
+// ceiling and is white: no channel goes past `white`, where the one with the lowest gain ends.
 static inline void erhaiIspShadePixel(uint32_t lr, uint32_t lg, uint32_t lb,
-                                      uint32_t mulR, uint32_t mulG, uint32_t mulB,
+                                      uint32_t mulR, uint32_t mulG, uint32_t mulB, int32_t white,
                                       const ErhaiIspCcm *ccm, const uint8_t *lut,
                                       uint8_t *r8, uint8_t *g8, uint8_t *b8)
 {
   int32_t ar = (int32_t)((lr * mulR) >> 10);
   int32_t ag = (int32_t)((lg * mulG) >> 10);
   int32_t ab = (int32_t)((lb * mulB) >> 10);
-  if (ar > 4095) ar = 4095;
-  if (ag > 4095) ag = 4095;
-  if (ab > 4095) ab = 4095;
+  if (ar > white) ar = white;
+  if (ag > white) ag = white;
+  if (ab > white) ab = white;
 
   const int32_t cr = erhaiIspClampI32((ccm->rr * ar + ccm->rg * ag + ccm->rb * ab + 128) >> 8, 0, 4095);
   const int32_t cg = erhaiIspClampI32((ccm->gr * ar + ccm->gg * ag + ccm->gb * ab + 128) >> 8, 0, 4095);
@@ -643,6 +643,7 @@ typedef struct {
   uint32_t mulR; // Q10 -> maps linear [0..full*headroom] to LUT [0..4095]
   uint32_t mulG;
   uint32_t mulB;
+  int32_t white;
   ErhaiIspCcm ccm;
   uint32_t strips;
   int is420v;
@@ -658,6 +659,7 @@ static inline void erhaiIspRenderBlocks(const ErhaiIspRenderJob *job, uint32_t b
   const uint32_t maxSy = job->srcH - 1u - minS;
   const uint8_t *lut = job->lut;
   const uint32_t mulR = job->mulR, mulG = job->mulG, mulB = job->mulB;
+  const int32_t white = job->white;
   const ErhaiIspCcm ccm = job->ccm;
   const int useBilinear = job->useBilinear;
   const uint64_t stepX = ((uint64_t)job->cropW << 20) / dstW;
@@ -703,7 +705,7 @@ static inline void erhaiIspRenderBlocks(const ErhaiIspRenderJob *job, uint32_t b
             erhaiIspSampleRgbBilinear(job->lin, job->srcW, sxs[k], sys[k], job->bayer, &lr, &lg, &lb);
           else
             erhaiIspSampleRgb(job->lin, job->srcW, sxs[k], sys[k], job->bayer, &lr, &lg, &lb);
-          erhaiIspShadePixel(lr, lg, lb, mulR, mulG, mulB, &ccm, lut, &r8, &g8, &b8);
+          erhaiIspShadePixel(lr, lg, lb, mulR, mulG, mulB, white, &ccm, lut, &r8, &g8, &b8);
           rSum += r8;
           gSum += g8;
           bSum += b8;
@@ -749,7 +751,7 @@ static inline void erhaiIspRenderBlocks(const ErhaiIspRenderJob *job, uint32_t b
             erhaiIspSampleRgbBilinear(job->lin, job->srcW, sxs[k], sys[k], job->bayer, &lr, &lg, &lb);
           else
             erhaiIspSampleRgb(job->lin, job->srcW, sxs[k], sys[k], job->bayer, &lr, &lg, &lb);
-          erhaiIspShadePixel(lr, lg, lb, mulR, mulG, mulB, &ccm, lut, &r8, &g8, &b8);
+          erhaiIspShadePixel(lr, lg, lb, mulR, mulG, mulB, white, &ccm, lut, &r8, &g8, &b8);
           dsts[k][0] = b8;
           dsts[k][1] = g8;
           dsts[k][2] = r8;
@@ -1193,6 +1195,8 @@ static inline int erhaiIspRenderWith(const ErhaiIspOptics *optics, const Sm8750C
   const uint32_t mulR = erhaiIspClampU32((int32_t)lrintf(awb->gainR * awb->digital * scale), 1u, 1u << 20);
   const uint32_t mulG = erhaiIspClampU32((int32_t)lrintf(awb->digital * scale), 1u, 1u << 20);
   const uint32_t mulB = erhaiIspClampU32((int32_t)lrintf(awb->gainB * awb->digital * scale), 1u, 1u << 20);
+  const uint32_t low = mulR < mulG ? (mulR < mulB ? mulR : mulB) : (mulG < mulB ? mulG : mulB);
+  const int32_t white = erhaiIspClampI32((int32_t)(((uint64_t)(1023u - black) * low) >> 10), 1, 4095);
 
   uint8_t *rPlane0 = runDenoise ? dn->tmpY : plane0;
   uint8_t *rPlane1 = runDenoise ? dn->tmpUV : plane1;
@@ -1203,7 +1207,8 @@ static inline int erhaiIspRenderWith(const ErhaiIspOptics *optics, const Sm8750C
       lin,    erhaiIspToneLut4096(), rPlane0, rPlane1, rStride0, rStride1,
       srcW,   srcH,                  cropX,   cropY,   cropW,    cropH,
       dstW,   dstH,                  bayer,
-      mulR,   mulG,                  mulB,    erhaiIspAdaptCcm(optics->ccm, noiseLevel),
+      mulR,   mulG,                  mulB,    white,
+      erhaiIspAdaptCcm(optics->ccm, noiseLevel),
       strips, is420v,                noiseLevel >= 96u ? 1 : 0,
   };
 #ifdef __APPLE__
