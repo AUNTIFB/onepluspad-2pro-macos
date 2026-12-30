@@ -546,6 +546,8 @@ gpio_ppid = 0x18d
 gpio_vol_down_bit = 0x01
 gpio_vol_up_bit = 0x00
 near_volume_bit = 0x02
+# Where the volume-up key is, seen from the other, with the display at 0 degrees: 0 left, 1 top, 2 right, 3 bottom.
+volume_up_side = 0
 
 [touch]
 # Linux sm8750-erhai.dts nt36536@0: the SE4 pins (MISO, MOSI, CLK, CS), driven as GPIO, spi-max-frequency and the interrupt.

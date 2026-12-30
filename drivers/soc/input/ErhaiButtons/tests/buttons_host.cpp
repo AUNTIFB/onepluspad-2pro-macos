@@ -263,6 +263,9 @@ struct KeyRun {
   }
 };
 
+// The rule for keys above each other: up stays up until the pair stands on its head or its volume-up key is the left one.
+static_assert(!volumeUpSwapped((1 + 0) % 4) && !volumeUpSwapped((1 + 1) % 4) && volumeUpSwapped((1 + 2) % 4) && volumeUpSwapped((1 + 3) % 4));
+
 static void testVolumeRotation()
 {
   const uint8_t near = decodeKeys(0x40, 0x01), far = decodeKeys(0, 0);
