@@ -20,6 +20,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import tomllib
 import uuid
 import zlib
 
@@ -73,6 +74,7 @@ HOOK_TOOL = REPO / 'tools/boot-hook.py'
 AVBTOOL = REPO / 'tools/build-support/avbtool.py'
 BOARD = runpy.run_path(str(REPO / 'tools/board.py'))
 HAS_SENSORS = 'Sm8750Sensors' in BOARD['MODULES']
+STOCK_FIRMWARE = BOARD['PINS'] / 'stock-firmware.lock.toml'
 STAGE0_META_MAGIC = b'STAGE0-META-V1\0\0'
 INSTALLER_MARK = b'erhai.installer=1'
 GUARD_RECORD_BYTES = 64
@@ -157,6 +159,10 @@ ON_B = ('Android is in slot B, and the boot partitions of slot A are of an older
         'installation, which moves it to slot A, then install again')
 UPDATING = ('Android has not finished a system update, and part of it is still on userdata: Android would not start once that is '
             'erased. Nothing was written. Start Android, wait until the update has finished, then try again')
+# The bootloader refuses firmware older than the device has had, so another slot or a single partition may leave it without a start.
+LOCAL_INSTALLATION = ('install the official full package with the local installation in Android, which writes the other slot and starts '
+                      'it: once from slot B, twice from slot A. Do not switch slots with a command or flash single partitions')
+ON_SLOT_B = 'Only active slot A is supported. Nothing was written. Without macOS on it yet: ' + LOCAL_INSTALLATION
 UNFINISHED = ('Android has not finished a system update, and this erases the part of it on userdata: Android will not start again until '
               'its full package has been flashed')
 
@@ -203,8 +209,8 @@ class Installer:
 
     def connect(self, timeout=120):
         need(self.fb.variable('is-userspace') == 'no', 'Use bootloader fastboot, not fastbootd')
-        need(self.fb.variable('current-slot') == 'a', 'Only active slot A is supported')
-        need(self.fb.variable('unlocked').lower() in ('yes', 'true'), 'Unlock the tablet before installation')
+        need(self.fb.variable('current-slot') == 'a', ON_SLOT_B)
+        need(self.fb.variable('unlocked').lower() in ('yes', 'true'), 'Unlock the bootloader before installation')
         if not self.args.installer_image:
             self.verify_files(['installer'])
         image = self.args.installer_image or self.file('installer')
@@ -223,14 +229,14 @@ class Installer:
         projects = [w.removeprefix('oplusboot.prjname=') for w in words if w.startswith('oplusboot.prjname=')]
         need(any(pid in v['project_ids'] for v in VARIANTS.values() for pid in projects), 'Wrong board project ID')
         need(any(s in words for s in ('oplusboot.serialno=' + self.args.serial, 'androidboot.serialno=' + self.args.serial)),
-             'Serial port belongs to a different tablet')
+             'Serial port belongs to a different device')
         return projects
 
     def read_tablet(self, raw):
         model = re.search(r'^MODEL=(.*)$', raw, re.M)
         cmdline = re.search(r'^CMDLINE=(.*)$', raw, re.M)
         default, codename = BOARD['CONFIG']['variants'][0]['product'], BOARD['DTS'].stem
-        need(model and (model[1] == default or f',{codename}-' in model[1]), 'Wrong tablet model')
+        need(model and (model[1] == default or f',{codename}-' in model[1]), f'Wrong model, this is for the {default}')
         need(cmdline is not None, 'Missing bootloader identity')
         words = cmdline[1].split()
         projects = self.boot_identity(words)
@@ -240,7 +246,7 @@ class Installer:
         slots = re.search(r'^SLOTS active=(\S+) android=(\S+) vendor_boot_a=(\S+)$', raw, re.M)
         need(slots, 'The installer environment did not report the slots')
         active, self.android, self.wanted = slots.groups()
-        need(active == 'a', 'Only active slot A is supported')
+        need(active == 'a', ON_SLOT_B)
         self.raw = raw
         self.table = parse(raw)
         self.existing = validate(self.table)
@@ -255,7 +261,7 @@ class Installer:
         if self.manifest is not None:
             built = VARIANTS.get(self.manifest.get('model'), {}).get('product', 'another model')
             need(self.manifest.get('model') == tablet['name'],
-                 f'This bundle is for the {built}; build one for this tablet with --model {tablet["name"]}')
+                 f'This bundle is for the {built}; build one for this device with --model {tablet["name"]}')
         print(f'Disk: {self.table.sectors} sectors')
         show(self.table)
         for part in others(self.table):
@@ -272,6 +278,7 @@ class Installer:
 
     def inspect(self):
         self.check_memory()
+        self.check_firmware()
 
     def check_memory(self):
         """Refuse a tablet whose live device tree the boot firmware could not turn into a memory map: SEC and
@@ -294,6 +301,30 @@ class Installer:
         self.channel.run('installer-device clear-guard')
         with self.mounted_esp(esp, write=True):
             self.channel.run('rm -f /run/esp/' + STATE)
+
+    def check_firmware(self):
+        """Refuse a device whose slot A does not hold the firmware of one release that the board lists: macOS's drivers talk to it.
+        A board without a list has no such check."""
+        if not STOCK_FIRMWARE.is_file():
+            return
+        releases = {r['version']: r['partition'] for r in tomllib.loads(STOCK_FIRMWARE.read_text())['release']}
+        held = {}   # {(partition, bytes): SHA-256}, as the releases' images differ in size
+        for name, image in ((n, i) for images in releases.values() for n, i in images.items()):
+            if (name, image['bytes']) not in held:
+                held[name, image['bytes']] = self.channel.run(
+                    f'head -c {image["bytes"]} /dev/disk/by-partlabel/{name}_a | sha256sum').split()[0]
+        wrong = {version: [name for name, image in images.items() if held[name, image['bytes']] != image['sha256']]
+                 for version, images in releases.items()}
+        nearest = min(wrong, key=lambda version: len(wrong[version]))
+        if not wrong[nearest]:
+            print(f'Stock firmware: {nearest}')
+            return
+        found = ', '.join(
+            f'{name}_a (SHA-256 {held[name, releases[nearest][name]["bytes"]][:16]}…, ' +
+            next((f'that of {v}' for v in releases if name not in wrong[v]), 'of no release this project knows') + ')'
+            for name in wrong[nearest])
+        raise ValueError(f'The stock firmware in slot A is not that of one release. Not of {nearest}: {found}. Nothing was written. '
+                         f'For {" or ".join(releases)}, {LOCAL_INSTALLATION}')
 
     def preview_complete(self):
         self.preview('mark boot_a as started successfully: its A/B attribute bits and the CRCs over them in both copies of the '
@@ -545,6 +576,7 @@ class Installer:
         keep = getattr(self.args, 'keep_android_linux', False)
         self.validate_bundle()
         self.check_memory()
+        self.check_firmware()
         need(self.manifest.get('layout') == self.args.layout, 'Bundle was built for a different layout')
         self.validate_next_boot()
         new = plan(self.table, self.args.layout, self.manifest['disk_bytes'],
@@ -1175,6 +1207,7 @@ class Installer:
         """Upgrade ESP components in place, replace the System and Preboot volumes when the bundle's system is another (the
         Data volume stays), and re-hook Stage 0 / UEFI in boot_a after trial boot if needed."""
         self.check_memory()
+        self.check_firmware()
         installed = self.installed_version()
         systems = LAYOUT_SYSTEMS[self.manifest['layout']]
         need((self.existing == 'linux-macos') == ('linux' in systems), 'Linux presence differs from bundle layout')

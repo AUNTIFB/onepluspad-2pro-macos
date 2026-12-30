@@ -462,6 +462,9 @@ class FakeSerial:
             return 'No problems found. 1230 free sectors available.'
         elif command.endswith('done < /run/blocks | sha256sum'):
             return FakeSystem.readback + '  -'
+        elif command.startswith('head -c '):
+            _, _, size, path, *_ = command.split()
+            return sha(self.files[path][:int(size)]) + '  -'
         elif command.startswith('sha256sum '):
             path = shlex.split(command)[1]
             name = path.removeprefix('/dev/disk/by-partlabel/')
@@ -1655,7 +1658,7 @@ class Acceptance(unittest.TestCase):
             ('yes', 'a', 'yes', 'fastbootd'),
             ('yes', 'b', 'yes', 'fastbootd'),
             ('no', 'b', 'yes', 'Only active slot A'),
-            ('no', 'a', 'no', 'Unlock the tablet'),
+            ('no', 'a', 'no', 'Unlock the bootloader'),
         ):
             with self.subTest(userspace=userspace, slot=slot, unlocked=unlocked):
                 app = self.app(apply=True)
@@ -1949,6 +1952,58 @@ class Acceptance(unittest.TestCase):
                 self.assertEqual(app.channel.commands.count('DOWNLOAD /dev/disk/by-partlabel/boot_a'), int(case in ('success', 'gzip')))
                 self.assertFalse(self.writes(app))
                 self.assertFalse(app.work.exists())
+
+    def firmware(self, app, **held):
+        """A board that takes two releases, and what slot A of its device holds: the image HELD names, else that of 2.0."""
+        images = {version: {name: f'{name} of {version}'.encode() * int(float(version)) for name in ('modem', 'tz')}
+                  for version in ('1.0', '2.0')}
+        listed = self.root / 'stock-firmware.lock.toml'
+        listed.write_text('\n'.join(
+            f'[[release]]\nversion = "{version}"\n[release.partition]\n' + '\n'.join(
+                f'{name} = {{ bytes = {len(data)}, sha256 = "{sha(data)}" }}' for name, data in found.items())
+            for version, found in images.items()))
+        for name in ('modem', 'tz'):
+            data = images.get(held.get(name, '2.0'), {}).get(name, b'someone else' * 9)
+            app.channel.files[f'/dev/disk/by-partlabel/{name}_a'] = data.ljust(4096, b'\0')
+        board = patch.object(main, 'STOCK_FIRMWARE', listed)
+        board.start()
+        self.addCleanup(board.stop)
+
+    @both_formats
+    def test_the_stock_firmware_of_one_release_is_required_before_the_first_write(self):
+        actions = ('update',) if self.update_only else ('install', 'update', 'inspect')
+        for action in actions:
+            for held, expected in (({}, None), (dict(modem='1.0', tz='1.0'), None),
+                                   (dict(modem='1.0'), r'Not of 2\.0: modem_a \(SHA-256 \w{16}…, that of 1\.0\)|'
+                                                       r'Not of 1\.0: tz_a \(SHA-256 \w{16}…, that of 2\.0\)'),
+                                   (dict(tz='another'), r'Not of 2\.0: tz_a \(SHA-256 \w{16}…, of no release this project')):
+                with self.subTest(action=action, held=held):
+                    app = self.app(action=action, apply=action != 'inspect')
+                    app.work = Path(tempfile.mkdtemp(dir=self.root))
+                    self.firmware(app, **held)
+                    if expected is None:
+                        self.run_app(app)
+                        self.assertIn(f'Stock firmware: {held.get("tz", "2.0")}\n', self.log.getvalue())
+                        continue
+                    with self.assertRaisesRegex(ValueError, expected) as refused:
+                        self.run_app(app)
+                    self.assertIn('Nothing was written. For 1.0 or 2.0, install the official full package with the local '
+                                  'installation in Android', str(refused.exception))
+                    self.assertIn('Do not switch slots with a command or flash single partitions', str(refused.exception))
+                    self.assertFalse(self.writes(app))
+
+    def test_a_board_without_a_list_of_releases_reads_no_firmware(self):
+        app = self.app(action='install')
+        self.run_app(app)
+        self.assertFalse([c for c in app.channel.commands if c.startswith('head -c')])
+
+    def test_another_active_slot_says_how_to_reach_slot_a(self):
+        app = self.app(action='install', apply=True)
+        with patch.object(app.fb, 'variable', lambda name: {'is-userspace': 'no', 'current-slot': 'b'}[name]), \
+                self.assertRaisesRegex(ValueError, 'Only active slot A is supported. Nothing was written.*local installation in '
+                                                   'Android.*Do not switch slots with a command'):
+            app.connect()
+        self.assertFalse(app.fb.commands)
 
     @both_formats
     def test_update_keeps_data_and_root_rotates_prev_and_preserves_toml(self):

@@ -637,7 +637,7 @@ python3 tools/install restore-android --serial SERIAL \
 | `--next-boot … is not in layout …` | 这个布局里没有该系统 | 换一个布局里有的系统 |
 | `Only active slot A is supported` | 活动槽是 B | 没装过本项目的，按[平板](INSTALL.md#平板)里的办法回到 A 槽；已经装好的，运行 `fastboot --set-active=a` |
 | `Use bootloader fastboot, not fastbootd` | 平板在 fastbootd | `fastboot -s SERIAL reboot bootloader`，再按[进入 fastboot](INSTALL.md#进入-fastboot)核对 |
-| `Unlock the tablet before installation` | Bootloader 没解锁 | 先解锁 |
+| `Unlock the bootloader before installation` | Bootloader 没解锁 | 先解锁 |
 | `TimeoutExpired`（停在 `HOST fastboot … getvar`） | 平板不在 fastboot，或序列号写错 | 核对 `fastboot devices` |
 | `… digest differs`、`… file size differs`、`Missing …` | 安装包损坏或不完整 | 重新构建，或重新复制安装包目录 |
 | `Unknown bundle format`、`Expected installer bundle format 2` | 安装包和源码不是同一个版本 | 用同一份源码重新构建 |
@@ -650,7 +650,7 @@ python3 tools/install restore-android --serial SERIAL \
 | --- | --- | --- |
 | `Installer USB serial did not appear` | 120 秒内没有出现安装环境的 USB 串口 | 换数据线或 USB 口，确认 udev 规则已装；仍不行用 `--port` 指定（Linux `/dev/ttyACM0`，macOS `/dev/cu.usbmodem…`） |
 | `Multiple serial devices; select one with --port` | 电脑上有多个可能的串口 | 用 `--port` 指定 |
-| `Wrong tablet model`、`Wrong board project ID`、`Serial port belongs to a different tablet` | 不是受支持的机型，或 `--serial` 不是这台平板 | 核对型号和 `fastboot devices` 的序列号 |
+| `Wrong model`、`Wrong board project ID`、`Serial port belongs to a different device` | 不是受支持的机型，或 `--serial` 不是这台平板 | 核对型号和 `fastboot devices` 的序列号 |
 | `The GPT matches no supported model: super ends at sector N …` | 分区表里 `super` 的结束位置不是任何受支持型号的原厂值，认不出型号 | 什么都没写。带完整输出提 Issue |
 | `Project ID … is not one of the …'s` | 分区表认出的型号和项目号对不上 | 什么都没写。带完整输出提 Issue |
 | `This bundle is for the …; build one for this tablet with --model …` | 安装包是为别的型号构建的 | 按提示加 `--model` 重新构建 |
@@ -945,6 +945,7 @@ if [ "$managed" = yes ]; then sudo nmcli device set "$ncm" managed yes; fi
 | `modules.toml` | 内核集合链接哪些驱动、按什么顺序；板自己的驱动、原厂固件和输入锁文件在哪个目录 |
 | `status-profile.json5` | 菜单栏程序的设备描述 |
 | `uefi.patch` | 可选，打在 `firmware/erhai/uefi-erhai.patch` 之后 |
+| `stock-firmware.lock.toml` | 可选，放在输入锁定文件的目录里：驱动适配的官方版本（`[[release]]`、`version`）和它们各分区的大小与 SHA-256（`[release.partition]`）。安装器在写入之前要求 A 槽的这些分区全部属于同一个版本 |
 
 板上没有的硬件，在 `board.toml` 里整节不写，在 `modules.toml` 里不列它的驱动：键盘盖（`[keyboard]`）、手写笔（`[stylus.charger]`）、电荷泵（`[power.pump]`）、合盖的霍尔传感器（`[sleep]` 的 `hall_gpio`）、USB-C 口上的显示器（`[display.external]`，它能用的两个混合器）、启动菜单能启动的触控芯片 NT36536（`[touch]`，不写时启动菜单只用按键）。没有给出的 PMIC SDAM 字节既不读也不写。
 
