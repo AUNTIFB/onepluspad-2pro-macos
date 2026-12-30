@@ -379,10 +379,10 @@ void reportDspps(const Survey &s)
   for (unsigned i = 0; i < kDsppCount; ++i) {
     const DsppRegs &d = s.dspps[i];
     const PccView p = viewPcc(d);
-    note("dspp%u: pcc %s%s [%d %d %d | %d %d %d | %d %d %d] (thousandths; raw en %08x c %08x %08x %08x); gc %s (en %08x swap %08x)",
+    note("dspp%u: pcc %s%s [%d %d %d | %d %d %d | %d %d %d] (thousandths; raw en %08x c %08x %08x %08x); gc %s (en %08x swap %08x); spr %s (%08x)",
          i, p.enabled ? "on" : "off", p.identity ? " identity" : "", p.m[0][0], p.m[0][1], p.m[0][2], p.m[1][0], p.m[1][1], p.m[1][2],
          p.m[2][0], p.m[2][1], p.m[2][2], d.pcc[0], d.pcc[1], d.pcc[2], d.pcc[3], (d.gcEnable & 1u) ? "on" : "off", d.gcEnable,
-         d.gcSwap);
+         d.gcSwap, (d.spr & 1u) ? "on" : "off", d.spr);
   }
 }
 
