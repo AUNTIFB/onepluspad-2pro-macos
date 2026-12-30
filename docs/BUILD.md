@@ -936,7 +936,7 @@ if [ "$managed" = yes ]; then sudo nmcli device set "$ncm" managed yes; fi
 
 ### 为别的板构建
 
-`--board-dir <目录>` 按这个目录描述的板构建，默认是 `boards/erhai`。目录可以在别的仓里：
+`--board-dir <目录>` 按这个目录描述的板构建，默认是 `boards/erhai`。目录可以在别的仓里，这时从它往上第一个带 `VERSION` 文件的目录就是产品：系统里的版本号和提交号、预构建归档的地址和更新检查都用那个仓的，它的 `NOTICE`、`LICENSE` 和 `LICENSES` 与本仓的一起装进系统：
 
 | 文件 | 内容 |
 | --- | --- |
@@ -955,13 +955,13 @@ if [ "$managed" = yes ]; then sudo nmcli device set "$ncm" managed yes; fi
 
 还没有 ESP 的设备，用不带 `--esp` 的 `tools/build boot`，内核集合跟在 UEFI 后面，不带系统盘；再用 `tools/boot-hook.py --no-android --ram` 在前面加上 Stage 0，得到只供 `fastboot boot` 用的镜像。这种镜像的 Stage 0 可以用 `tools/build stage0 --reboot-to-bootloader` 构建：它一开始就把 PMIC 的重启原因写成 bootloader，之后任何复位都停在 fastboot。装进 `boot_a` 的不要带这个选项。
 
-`tools/build bundle` 默认构建平板的安装环境。板有自己的安装环境时，用 `--installer-image <文件>` 给出：一份 AVB 封装、填满 `boot_a` 的启动镜像，镜像头和运行时的内核命令行里都有 `erhai.installer=1`，`fastboot boot` 之后在 USB 串口上运行 `boot/installer/server`，并带有 `boot/installer/device`、`boot/installer/reboot-bootloader.S` 和运行 `tools/installer/` 下 `slots.py`、`boot_slot.py`、`isc_volumes.py` 所需的 Python、`mkapfs` 和 `unshare`；仓库源码在 `/opt/erhai/src`，`mkapfs` 在 `/opt/erhai/bin`。
+`tools/build bundle` 和 `prebuilt` 默认构建平板的安装环境。本仓库之外的板用自己的安装环境，由 `--installer-image <文件>` 给出；预构建归档会带上它，`bundle --prebuilt` 就从归档里取。它是一份 AVB 封装、填满 `boot_a` 的启动镜像，镜像头和运行时的内核命令行里都有 `erhai.installer=1`，`fastboot boot` 之后在 USB 串口上运行 `boot/installer/server`，并带有 `boot/installer/device`、`boot/installer/reboot-bootloader.S` 和运行 `tools/installer/` 下 `slots.py`、`boot_slot.py`、`isc_volumes.py` 所需的 Python、`mkapfs` 和 `unshare`；仓库源码在 `/opt/erhai/src`，`mkapfs` 在 `/opt/erhai/bin`。
 
 板自己的驱动放在 `modules.toml` 的 `drivers` 目录下，每组一个子目录和一个 `compile.py`。背光、触屏和键盘驱动以 `drivers/common/include/Sm8750BoardServices.h` 里的服务名注册，共用的驱动和工具按这些名字找它们。触控芯片的驱动共用 `drivers/common/touch`：引脚上的 SPI 总线、HID 触摸屏和睡眠唤醒的状态机；用到它的组在 `uses` 里写上这个目录。
 
 ### 版本标识
 
-项目版本只从源码根目录的 `VERSION` 读取，提交号在构建时读取 Git HEAD；从没有 `.git` 的源码压缩包构建也可以。XNU、内核集合、相机应用和系统盘共用这个来源，在平板上怎么查看见[怎么看版本](FAQ.md#怎么看版本)。
+项目版本只从源码根目录的 `VERSION` 读取，板在另一个仓库时读那个仓库的；提交号在构建时读取同一个仓库的 Git HEAD；从没有 `.git` 的源码压缩包构建也可以。XNU、内核集合、相机应用和系统盘共用这个来源，在平板上怎么查看见[怎么看版本](FAQ.md#怎么看版本)。
 
 各驱动 JSON 描述文件的 `copyright` 字段是必填的，构建据此写 bundle 的版权；相机使用 `APP_CONFIG` 中的同名字段。纯原创组件写空字符串，构建追加项目版权；缺字段或不是字符串时构建失败。
 

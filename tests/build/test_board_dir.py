@@ -67,6 +67,7 @@ class BoardDirectory(unittest.TestCase):
         (self.board / 'modules.toml').write_text(MANIFEST)
         (self.root / 'drivers/lamp/compile.py').write_text('')
         shutil.copy(REPO / 'firmware/vendor/erhai/SecParti.cfg', self.root / 'firmware')
+        (self.root / 'VERSION').write_text('0.3.0\n')
         for command in (['init', '-q'], ['add', '-A'],
                         ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'board: first']):
             subprocess.run(['git', '-C', self.root, *command], check=True)
@@ -144,7 +145,8 @@ class BoardDirectory(unittest.TestCase):
         toml.write_text(toml.read_text().replace('name = "onepluspad-2pro-macos"', 'name = "example-macos"'))
         found = self.probe()
         self.assertEqual(found['programs'], ['usr/local/bin/erhai-bench'])
-        self.assertTrue(found['identity'].startswith('example-macos '))
+        revision = subprocess.check_output(['git', '-C', self.root, 'rev-parse', '--short=12', 'HEAD'], text=True).strip()
+        self.assertEqual(found['identity'], f'example-macos 0.3.0 ({revision})')
 
     def test_a_checkout_elsewhere_has_the_same_keys(self):
         with tempfile.TemporaryDirectory(prefix='another-place-') as other:
@@ -153,6 +155,34 @@ class BoardDirectory(unittest.TestCase):
         here = self.probe()
         for name in ('keys', 'kernel', 'stage0', 'firmware'):
             self.assertEqual(here[name], there[name], name)
+
+    def test_what_is_released_for_the_board_is_its_repository_s(self):
+        script = ("import runpy, sys; p = runpy.run_path(sys.argv[1] + '/tools/project_identity.py'); "
+                  "print(p['RELEASES'], p['version'](), p['stage'](__import__('pathlib').Path(sys.argv[2])))")
+
+        def stage(name):
+            return subprocess.run([sys.executable, '-c', script, REPO, self.root / name], capture_output=True, text=True,
+                                  env=dict(os.environ, BOARD_DIR=str(self.board)))
+        self.assertIn('NOTICE', stage('without').stderr)
+        (self.root / 'NOTICE').write_text('Of the board\n')
+        (self.root / 'LICENSE').write_text('Of the board\n')
+        done = stage('with')
+        self.assertIn('/releases/download 0.3.0 ', done.stdout, done.stderr)
+        installed = Path(done.stdout.partition(' 0.3.0 ')[2].strip())
+        self.assertEqual((installed / 'NOTICE').read_text(), 'Of the board\n')
+        self.assertEqual((installed / 'components/NOTICE').read_text(), (REPO / 'NOTICE').read_text())
+        (self.root / 'VERSION').unlink()
+        self.assertIn('the repository a board is in names the version', stage('unnamed').stderr)
+
+    def test_the_board_brings_its_installation_environment(self):
+        for target in (['bundle', '--layout', 'android-macos'], ['prebuilt', '--dist', str(self.root / 'dist')]):
+            refused = subprocess.run([sys.executable, REPO / 'tools/build', '--board-dir', self.board, *target, '--inputs',
+                                      self.root / 'in', '--output', self.root / 'out'], capture_output=True, text=True)
+            self.assertEqual(refused.returncode, 2, refused.stderr)
+            self.assertIn('needs its own installation environment: --installer-image', refused.stderr)
+        refused = subprocess.run([sys.executable, REPO / 'tools/installer-build', '--inputs', self.root / 'in', '--output',
+                                  self.root / 'out'], capture_output=True, text=True, env=dict(os.environ, BOARD_DIR=str(self.board)))
+        self.assertEqual(refused.returncode, 2, refused.stderr)
 
     def test_the_option_wants_a_board_directory(self):
         command = [sys.executable, REPO / 'tools/build', '--board-dir']

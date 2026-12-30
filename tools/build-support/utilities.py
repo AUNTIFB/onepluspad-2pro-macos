@@ -90,6 +90,7 @@ def version():
     files = runpy.run_path(str(PROJECT / 'tools/board.py'))
     board = files['CONFIG']
     layout = runpy.run_path(str(PROJECT / 'tools/installer/layout.py'))
+    identity = runpy.run_path(str(PROJECT / 'tools/project_identity.py'))
     meta = {
         'container': pin['container'],
         'mac_sdk': pin['mac_sdk'],
@@ -100,11 +101,11 @@ def version():
         },
         'erhaistatus': erhaistatus_pin(),
         'product': board['adt']['product']['string']['product-name'],
+        'project': [identity['NAME'], identity['version']()],
     }
     state = hashlib.sha256(json.dumps(meta, sort_keys=True).encode())
     pc = runpy.run_path(str(PROJECT / 'tools/build-support/product_cache.py'))
     paths = [
-        PROJECT / 'VERSION',
         PROJECT / 'tools/project_identity.py',
         PROJECT / 'tools/build-support/utilities.py',
         PROJECT / 'boot/stage0/handoff.h',
