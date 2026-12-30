@@ -1269,7 +1269,7 @@ class ScopedKeysAndInputVerificationTest(unittest.TestCase):
     def test_bt_extended_adv_boot_args_in_command_line_head(self):
         kc_mod = runpy.run_path(str(REPO / 'tools/boot-build-kc.py'))
         filler = ' '.join(f'k{i}=1' for i in range(180))
-        raw = f'{filler} sm8750-bt=1 bt_pcie_srs=2 bt-transport-override=3'
+        raw = f'sheng-smp=1 {filler} sm8750-bt=1 bt_pcie_srs=2 bt-transport-override=3'
         head, tail = kc_mod['split_boot_args'](raw)
         self.assertIsNotNone(tail)
         tokens = head.decode('ascii').split()

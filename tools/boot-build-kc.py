@@ -82,6 +82,7 @@ def stage_adt_sources(work):
 
 USERLAND_BOOT_PREFIXES = (
     "-v",
+    "sheng-smp",
     "rootauth",
     "offline-apfs-load",
     "native-ufs-root",
