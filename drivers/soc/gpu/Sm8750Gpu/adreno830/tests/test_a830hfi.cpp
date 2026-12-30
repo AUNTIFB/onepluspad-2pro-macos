@@ -206,9 +206,9 @@ static const A830HfiIo io={nullptr,ioRead,ioWrite,ioSleep,ioNow,ioLock,ioUnlock,
 
 static A830VoteTables tables;
 
-static void arc(Sm8750RpmhArc &a,uint32_t addr,const std::vector<uint16_t> &levels)
+static void arc(Sm8750CmdDbArc &a,uint32_t addr,const std::vector<uint16_t> &levels)
 {
-    a={};a.addr=addr;a.present=1;a.count=uint8_t(levels.size());
+    a={};a.addr=addr;a.count=uint32_t(levels.size());
     for(size_t i=0;i<levels.size();++i)a.vlvl[i]=levels[i];
 }
 
