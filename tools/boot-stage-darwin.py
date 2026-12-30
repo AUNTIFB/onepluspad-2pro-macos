@@ -67,7 +67,7 @@ def render_touch_firmware(board):
     """The NT36536 image, which the menu downloads as the system driver does: the controller has no flash."""
     name, = board["GROUPS"]["touch"]["firmware"]
     pin = next(f for f in tomllib.loads((board["PINS"] / "vendor-firmware.lock.toml").read_text())["file"] if f["path"] == name)
-    image = (board["FIRMWARE"] / name).read_bytes()
+    image = board["firmware"](name).read_bytes()
     if hashlib.sha256(image).hexdigest() != pin["sha256"]:
         raise ValueError(f"{name} does not match vendor-firmware.lock.toml")
     rows = (",".join(map(str, image[n:n + 32])) for n in range(0, len(image), 32))

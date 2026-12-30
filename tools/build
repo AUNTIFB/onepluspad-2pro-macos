@@ -887,8 +887,8 @@ def firmware_version(esp):
         paths += ['tools/uefi-ufs-stage.py', 'drivers/soc/ufs/Erhai.h', 'drivers/soc/ufs/SmmuTakeover.h',
                   'drivers/common/smmu/SmmuAsid.h', 'firmware/ufs-loader']
     touch_firmware = board['GROUPS']['touch']['firmware'] if 'touch' in board_cfg else []
-    return product_key([esp, PIN['container'], fw_board], board['FIRMWARE'] / 'SecParti.cfg', board['DTS'],
-                       *(board['FIRMWARE'] / name for name in touch_firmware),
+    return product_key([esp, PIN['container'], fw_board], board['firmware']('SecParti.cfg'), board['DTS'],
+                       *(board['firmware'](name) for name in touch_firmware),
                        *board['UEFI_PATCHES'], *(REPO / path for path in paths))
 
 
@@ -923,7 +923,7 @@ def build_firmware(output, inputs, src, esp):
         return
     lock = tomllib.loads((REPO / 'pins/firmware.lock.toml').read_text())
     board = board_files()
-    secpart = board['FIRMWARE'] / 'SecParti.cfg'
+    secpart = board['firmware']('SecParti.cfg')
     if digest(secpart) != board['CONFIG']['boot']['firmware']['secpart_sha256']:
         sys.exit(f'Bundled UEFI configuration differs from the board configuration: {secpart}')
     uefi = inputs / 'git/uefi'

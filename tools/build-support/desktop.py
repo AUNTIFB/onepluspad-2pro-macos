@@ -132,7 +132,7 @@ def firmware_entries():
     if not records:
         raise ValueError(f'No GPU firmware entries in {specs}')
     for name, length, values in records:
-        src = board['FIRMWARE'] / 'Adreno830' / name
+        src = board['firmware']('Adreno830/' + name)
         digest = bytes(int(v, 0) for v in values.split(','))
         if src.stat().st_size != int(length) or hashlib.sha256(src.read_bytes()).digest() != digest:
             raise ValueError(f'GPU firmware differs from the board pin: {src}')
@@ -146,7 +146,7 @@ def driver_firmware():
     for member in [*(name for group in board['GROUPS'].values() for name in group.get('firmware', [])),
                    board['CONFIG']['video']['firmware_path']]:
         pin, = [f for f in pins['file'] if f['path'] == member]
-        src = board['FIRMWARE'] / member
+        src = board['firmware'](member)
         data = src.read_bytes()
         if len(data) != pin['size'] or hashlib.sha256(data).hexdigest() != pin['sha256']:
             raise ValueError(f'Vendor firmware differs from its pin: {src}')

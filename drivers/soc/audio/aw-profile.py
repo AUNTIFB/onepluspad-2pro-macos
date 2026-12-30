@@ -11,7 +11,7 @@ import tomllib
 board = runpy.run_path(str(Path(__file__).resolve().parents[3]/'tools/board.py'))
 name = board['CONFIG']['audio']['amp_profile']
 pin = next(p for p in tomllib.loads((board['PINS']/'vendor-firmware.lock.toml').read_text())['file'] if p['path']==name)
-data = (board['FIRMWARE']/name).read_bytes()
+data = board['firmware'](name).read_bytes()
 if hashlib.sha256(data).hexdigest() != pin['sha256']:
     raise ValueError('unexpected ACF digest')
 size, count, start, version = struct.unpack_from('<4I',data,52)

@@ -72,7 +72,7 @@ def main(output):
     if protection:
         name = protection['library']
         pin = next(p for p in tomllib.loads((board['PINS'] / 'vendor-firmware.lock.toml').read_text())['file'] if p['path'] == name)
-        data = (board['FIRMWARE'] / name).read_bytes()
+        data = board['firmware'](name).read_bytes()
         if hashlib.sha256(data).hexdigest() != pin['sha256']:
             raise ValueError('unexpected calibration library digest')
         rows = list(blocks(data, protection['subgraphs']))
