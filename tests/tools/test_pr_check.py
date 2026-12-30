@@ -717,12 +717,12 @@ class PrCheckTests(unittest.TestCase):
             run_git(repo, 'commit', '-q', '-m', 'base: a version')
             run_git(repo, 'checkout', '-q', '-b', 'feat')
             spdx = '<!-- SPDX-License-Identifier: BSD-2-Clause-Patent -->\n'
-            (repo / 'docs/guide.md').write_text(spdx + '# 指南\n\n## 步骤\n\n[构建](BUILD.md)\n[别处](https://example.org/a.zh-CN.md)\n![图](a.jpg)\n', encoding='utf-8')
+            (repo / 'docs/guide.md').write_text(spdx + '# 指南\n\n## 步骤\n\n[构建](BUILD.md)\n[别处](https://example.org/a.zh-CN.md#步骤)\n![图](a.jpg)\n', encoding='utf-8')
             (repo / 'NOTICE').write_text('Linux: drivers/soc/qcom/a.c, kept in docs/guide.md and docs/a/old/x.c.\n', encoding='utf-8')
             (repo / 'docs/a/old').mkdir(parents=True)
             (repo / 'docs/a/old/y.c').write_text('// SPDX-License-Identifier: BSD-2-Clause-Patent\n', encoding='utf-8')
             (repo / 'docs/guide.en.md').write_text(spdx + '# Guide\n\n[Build](BUILD.md)\n<!-- Check: the step -->\n'
-                                                   'See v0.1.0.\n[Elsewhere](https://example.org/a.md)\n![Picture](a.en.jpg)\n', encoding='utf-8')
+                                                   'See v0.1.0.\n[Elsewhere](https://example.org/a.md#steps)\n![Picture](a.en.jpg)\n', encoding='utf-8')
             run_git(repo, 'add', '.')
             run_git(repo, 'commit', '-q', '-m', 'docs: a guide')
             res = self.run_check(repo, '--base', 'main', '--no-tests')

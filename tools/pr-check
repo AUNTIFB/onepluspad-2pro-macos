@@ -688,6 +688,12 @@ def resolve(rel, target):
     return None if resolved == '..' or resolved.startswith('../') else (resolved, anchor)
 
 
+def page(rel, target):
+    """What a link in file rel names, alike in both languages: without the language suffix, and of Markdown the anchor."""
+    path = (resolve(rel, target) or (re.sub(r'(?<=\.md)#.*', '', target),))[0]
+    return re.sub(r'\.(en|zh-CN)\.(md|jpg|png)$', r'.\2', path)
+
+
 def doc_findings(head):
     """(errors, pending) of the Markdown at head, each a (where, what): every relative link and anchor resolves; each
     X.md and X.en.md have the same heading levels, link targets, images, table rows and numbered items; what NOTICE names
@@ -731,9 +737,8 @@ def doc_findings(head):
                                + ' vs ' + (f'{english.rel}:{b[0]} "{b[2]}"' if b else 'the end')))
                 break
         for image in (False, True):
-            ours = Counter(re.sub(r'\.(en|zh-CN)\.(md|jpg|png)$', r'.\2', (resolve(rel, t) or (t,))[0]) for _, i, t in doc.links if i == image)
-            theirs = Counter(re.sub(r'\.(en|zh-CN)\.(md|jpg|png)$', r'.\2', (resolve(english.rel, t) or (t,))[0])
-                             for _, i, t in english.links if i == image)
+            ours = Counter(page(rel, t) for _, i, t in doc.links if i == image)
+            theirs = Counter(page(english.rel, t) for _, i, t in english.links if i == image)
             if ours != theirs:
                 errors.append((where, f'{"images" if image else "link targets"} differ; only Chinese: '
                                f'{", ".join(sorted((ours - theirs).elements())) or "-"}; only English: '
