@@ -206,7 +206,7 @@ class TabletInstaller(main.Installer):
         if projects or 'androidboot.' in self.path('/proc/cmdline').read_text():
             return super().boot_identity(words)
         need(any(s in words for s in ('oplusboot.serialno=' + self.args.serial, 'androidboot.serialno=' + self.args.serial)),
-             'Serial port belongs to a different tablet')
+             'Serial port belongs to a different device')
         return None
 
     def connect(self, timeout=None):

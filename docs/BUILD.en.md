@@ -637,7 +637,7 @@ When the installer fails after starting the RAM installer environment (a preview
 | `--next-boot … is not in layout …` | The layout does not have that system | Pick a system of the layout |
 | `Only active slot A is supported` | Slot B is active | Without this project installed, return to slot A as described under [Tablet](INSTALL.en.md#tablet); with it installed, run `fastboot --set-active=a` |
 | `Use bootloader fastboot, not fastbootd` | The tablet is in fastbootd | `fastboot -s SERIAL reboot bootloader`, then the checks in [Entering fastboot](INSTALL.en.md#entering-fastboot) |
-| `Unlock the tablet before installation` | The bootloader is locked | Unlock it first |
+| `Unlock the bootloader before installation` | The bootloader is locked | Unlock it first |
 | `TimeoutExpired` (stopped at `HOST fastboot … getvar`) | The tablet is not in fastboot, or the serial number is wrong | Check `fastboot devices` |
 | `… digest differs`, `… file size differs`, `Missing …` | The bundle is damaged or incomplete | Build it again, or copy the bundle directory again |
 | `Unknown bundle format`, `Expected installer bundle format 2` | The bundle and the source are different versions | Build again from this source |
@@ -650,7 +650,7 @@ When the installer fails after starting the RAM installer environment (a preview
 | --- | --- | --- |
 | `Installer USB serial did not appear` | The USB serial port of the installer environment did not appear within 120 seconds | Try another cable or USB port and make sure the udev rule is installed; otherwise name the port with `--port` (Linux `/dev/ttyACM0`, macOS `/dev/cu.usbmodem…`) |
 | `Multiple serial devices; select one with --port` | The computer has more than one candidate port | Name it with `--port` |
-| `Wrong tablet model`, `Wrong board project ID`, `Serial port belongs to a different tablet` | Not a supported model, or `--serial` is not this tablet | Check the model and the serial number in `fastboot devices` |
+| `Wrong model`, `Wrong board project ID`, `Serial port belongs to a different device` | Not a supported model, or `--serial` is not this tablet | Check the model and the serial number in `fastboot devices` |
 | `The GPT matches no supported model: super ends at sector N …` | `super` does not end where the stock table of any supported model ends it, so the model is not known | Nothing was written. Open an issue with the full output |
 | `Project ID … is not one of the …'s` | The model the partition table shows and the project ID do not agree | Nothing was written. Open an issue with the full output |
 | `This bundle is for the …; build one for this tablet with --model …` | The bundle was built for another model | Rebuild with the `--model` given |
@@ -944,6 +944,7 @@ A development `boot` or `desktop` build also accepts `--boot-arg NAME[=VALUE]` (
 | `modules.toml` | The drivers the kernel collection links, in order, and the directories of the board's own drivers, vendor firmware and input lock files |
 | `status-profile.json5` | The device profile of the menu bar application |
 | `uefi.patch` | Optional; applied after `firmware/erhai/uefi-erhai.patch` |
+| `stock-firmware.lock.toml` | Optional, among the input lock files: the official releases (`[[release]]`, `version`) whose firmware the drivers work with, and the bytes and SHA-256 of their partitions (`[release.partition]`). Before the first write the installer requires those of slot A to be of one release |
 
 Hardware the board does not have is left out: its whole section in `board.toml` and its driver in `modules.toml`. This covers the keyboard cover (`[keyboard]`), the pen (`[stylus.charger]`), the charge pump (`[power.pump]`), the lid's hall sensor (`hall_gpio` in `[sleep]`), the display on the USB-C port (`[display.external]`, the two mixers it may use) and the NT36536 touch controller, which the boot menu can start (`[touch]`; without it the menu takes only the keys). PMIC SDAM bytes that are not given are neither read nor written.
 
