@@ -36,7 +36,9 @@ inline uint8_t decodeKeys(uint8_t pon, uint8_t gpio)
   return uint8_t(power | volUp | volDown);
 }
 
-// The RESIN key is left at 0 degrees, then top, right and bottom as the panel turns clockwise (TouchRotation.h).
+// The keys swap so that the upper one, or the right one, is always volume up. volume_up_side is where the volume-up key is, seen
+// from the other, at 0 degrees; it goes left, top, right, bottom as the panel turns clockwise (TouchRotation.h).
+constexpr bool volumeUpSwapped(uint32_t side) { return side == 0 || side == 3; }
 struct VolumeKeys {
   static constexpr uint8_t both = kKeyVolumeUp | kKeyVolumeDown;
   bool swapped = false;
@@ -48,7 +50,7 @@ struct VolumeKeys {
     // Overlapping holds share the mapping so that a turn cannot reverse a held key.
     if (volume && !(volume & previous)) {
       const uint32_t degrees = rotation();
-      swapped = degrees == 0 || degrees == 270;
+      swapped = degrees <= 270 && volumeUpSwapped((ERHAI_INPUT_VOLUME_UP_SIDE + degrees / 90) % 4);
     }
   }
 
