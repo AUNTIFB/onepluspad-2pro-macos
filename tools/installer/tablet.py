@@ -62,7 +62,8 @@ PACK = 'sensors/erhai-sensors.pack'
 SAVED_FILES = ('identity/IDENTITY.BIN', PACK, 'kept/unixnu.toml')
 MIN_BATTERY = 30
 MODES = ('update', 'reinstall-macos', 'install', 'restore-android', 'update-installer', 'resize')
-RELEASES_API = 'https://api.github.com/repos/yzddmr6/onepluspad-2pro-macos/releases'
+IDENTITY = runpy.run_path(str(REPO / 'tools/project_identity.py'))
+RELEASES_API = IDENTITY['URL'].replace('github.com/', 'api.github.com/repos/') + '/releases'
 # Linux sends a SYN at 0, 1, 3 and 7 s (initial RTO 1 s, RFC 6298 2.1, doubled each time): four tries.
 RELEASE_TIMEOUT = 15
 # Language, locale and time zone of each region the installer offers; the Wi-Fi country code is the locale's region.
@@ -115,7 +116,7 @@ def latest_release(releases_url=RELEASES_API):
     that publishes installer.img with its digest, or None."""
     request = urllib.request.Request(
         releases_url,
-        headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'onepluspad-2pro-macos'},
+        headers={'Accept': 'application/vnd.github+json', 'User-Agent': IDENTITY['NAME']},
     )
     with urllib.request.urlopen(request, timeout=RELEASE_TIMEOUT) as response:
         entries = json.loads(response.read().decode('utf-8'))

@@ -937,7 +937,7 @@ A development `boot` or `desktop` build also accepts `--boot-arg NAME[=VALUE]` (
 
 ### Building for another board
 
-`--board-dir <directory>` builds for the board that directory describes; the default is `boards/erhai`. The directory may be in another repository:
+`--board-dir <directory>` builds for the board that directory describes; the default is `boards/erhai`. The directory may be in another repository, then the first directory above it with a `VERSION` file is the product: the version and the commit in the system, the address of the prebuilt archives and the update check are that repository's, and its `NOTICE`, `LICENSE` and `LICENSES` are installed beside this one's:
 
 | File | Contents |
 | --- | --- |
@@ -956,13 +956,13 @@ Hardware the board does not have is left out: its whole section in `board.toml` 
 
 For a device without an ESP, use `tools/build boot` without `--esp`, which puts the kernel collection behind the UEFI, without a system disk, and then `tools/boot-hook.py --no-android --ram`, which puts Stage 0 in front. The image is for `fastboot boot` only. Its Stage 0 can be built with `tools/build stage0 --reboot-to-bootloader`: it first sets the PMIC's reboot reason to bootloader, so that every later reset stops in fastboot. Leave the option out for what goes into `boot_a`.
 
-`tools/build bundle` builds the tablet's installation environment by default. For a board that has its own, `--installer-image <file>` names it: a boot image, AVB sealed to fill `boot_a`, with `erhai.installer=1` on the kernel command line of its header and of the running system, which after `fastboot boot` runs `boot/installer/server` on its USB serial port and carries `boot/installer/device`, `boot/installer/reboot-bootloader.S` and what `slots.py`, `boot_slot.py` and `isc_volumes.py` in `tools/installer/` need: Python, `mkapfs` and `unshare`, with the repository's sources in `/opt/erhai/src` and `mkapfs` in `/opt/erhai/bin`.
+`tools/build bundle` and `prebuilt` build the tablet's installation environment by default. A board outside this repository has its own, which `--installer-image <file>` names; the prebuilt archives then come with it, and `bundle --prebuilt` takes it from there. It is a boot image, AVB sealed to fill `boot_a`, with `erhai.installer=1` on the kernel command line of its header and of the running system, which after `fastboot boot` runs `boot/installer/server` on its USB serial port and carries `boot/installer/device`, `boot/installer/reboot-bootloader.S` and what `slots.py`, `boot_slot.py` and `isc_volumes.py` in `tools/installer/` need: Python, `mkapfs` and `unshare`, with the repository's sources in `/opt/erhai/src` and `mkapfs` in `/opt/erhai/bin`.
 
 The board's own drivers are in the `drivers` directory of `modules.toml`, one subdirectory with a `compile.py` per group. Backlight, touchscreen and keyboard drivers register under the service names in `drivers/common/include/Sm8750BoardServices.h`, by which the shared drivers and tools find them. Drivers of touch controllers share `drivers/common/touch`: the SPI bus on GPIO pins, the HID touch screen and the sleep and wake state machine. A group that uses it lists the directory in `uses`.
 
 ### Version identity
 
-The project version is read only from `VERSION` at the source root; the commit is read from Git HEAD at build time, and a source archive without `.git` builds as well. XNU, the kernel collection, the camera app and the system disk share this source; how to see it on the tablet is in [How to check the version](FAQ.en.md#how-to-check-the-version).
+The project version is read only from `VERSION` at the source root, for a board in another repository from that repository's; the commit is read from the same repository's Git HEAD at build time, and a source archive without `.git` builds as well. XNU, the kernel collection, the camera app and the system disk share this source; how to see it on the tablet is in [How to check the version](FAQ.en.md#how-to-check-the-version).
 
 The `copyright` field of each driver's JSON description is mandatory and gives the bundle's copyright; the camera uses the field of the same name in `APP_CONFIG`. Purely original components set an empty string, to which the build appends the project copyright; a missing or non-string field fails the build.
 

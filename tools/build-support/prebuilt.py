@@ -26,9 +26,12 @@ ARCHIVE_NAMES = {
     'kernel': 'erhai-prebuilt-kernel.tar.zst',
     'host_tools': 'erhai-prebuilt-host-tools.tar.zst',
 }
-# The installation environment: a release asset of its own, since it carries the list of the other assets' digests.
+# The installation environment: a release asset of its own, since this repository's carries the list of the other assets' digests.
 INSTALLER_NAME = 'installer.img'
-DEFAULT_RELEASE_BASE = 'https://github.com/yzddmr6/onepluspad-2pro-macos/releases/download'
+BOARD = runpy.run_path(str(REPO / 'tools/board.py'))
+IDENTITY = runpy.run_path(str(REPO / 'tools/project_identity.py'))
+# The parts of the userland that go with a driver, in archives only where the board has it, as in the system (desktop.py).
+SERVES = {'rotate': 'Sm8750Sensors', 'krunkit': 'Sm8750Gunyah'}
 
 # Paths or suffixes that must never appear in any prebuilt release archive.
 FORBIDDEN_SUBSTRINGS = (
@@ -184,27 +187,30 @@ def _host_tools_identity():
     }
 
 
+def served():
+    """{name: its module} of SERVES on this board."""
+    return {name: runpy.run_path(str(REPO / f'tools/build-support/{name}.py')) for name, driver in SERVES.items()
+            if driver in BOARD['MODULES']}
+
+
 def expected_components(build):
-    """Exact repo component versions that a compatible prebuilt release must match."""
-    pin = build['PIN']
+    """Exact repo component versions that a compatible prebuilt release must match. A board from outside this repository brings
+    its installation environment ready made: PREBUILT-SHA256SUMS alone says which."""
     installer_mod = runpy.run_path(str(REPO / 'tools/installer-build'))
     utilities_mod = runpy.run_path(str(REPO / 'tools/build-support/utilities.py'))
     wifi_mod = runpy.run_path(str(REPO / 'tools/build-support/wifi.py'))
-    rotate_mod = runpy.run_path(str(REPO / 'tools/build-support/rotate.py'))
-    krunkit_mod = runpy.run_path(str(REPO / 'tools/build-support/krunkit.py'))
     return {
         'kernel': build['kernel_version'](),
         'drivers': build['driver_versions'](),
         'firmware_esp': build['firmware_version'](True),
         'boot_parts': build['boot_parts_version'](),
         'stage0': build['stage0_version'](),
-        'installer': installer_mod['installer_version'](900),
-        'abl_dtb_sha256': pin['linux_boot']['dtb_sha256'],
+        **({} if BOARD['OUTSIDE'] else {'installer': installer_mod['installer_version'](900)}),
+        **({'abl_dtb_sha256': build['PIN']['linux_boot']['dtb_sha256']} if build['has_boot_device_tree']() else {}),
         'graphics': build['graphics_version'](),
         'utilities': utilities_mod['version'](),
         'wifi_user': wifi_mod['artifacts_version'](),
-        'rotate': rotate_mod['version'](),
-        'krunkit': krunkit_mod['version'](),
+        **{name: module['version']() for name, module in served().items()},
         'host_tools': _host_tools_identity(),
     }
 
@@ -348,13 +354,12 @@ def _ensure_source_products(output, inputs, build):
     build['stage0'](output, inputs)
     boot_inputs = output / 'boot-inputs'
     boot_inputs.mkdir(exist_ok=True)
-    if build['boot_device_tree'](output, inputs) is None:
-        raise SystemExit('The release archives carry the boot image\'s device tree, and board.toml names none ([boot] device_tree)')
+    build['boot_device_tree'](output, inputs)
     build['graphics'](output, inputs)
     runpy.run_path(str(REPO / 'tools/build-support/utilities.py'))['artifacts'](output, inputs, build, development=False)
     runpy.run_path(str(REPO / 'tools/build-support/wifi.py'))['artifacts'](output, inputs, build)
-    runpy.run_path(str(REPO / 'tools/build-support/rotate.py'))['artifacts'](output, inputs, build)
-    runpy.run_path(str(REPO / 'tools/build-support/krunkit.py'))['artifacts'](output, inputs, build)
+    for module in served().values():
+        module['artifacts'](output, inputs, build)
     build_host_tools(output, inputs, build)
 
 
@@ -372,9 +377,10 @@ def macos_fetch(build):
             length=30 + len(member['path']) + 0xffff + member['compressed'], sha256=member['sha256']))
 
 
-def pack(output, inputs, dist, build, *, build_missing=True):
-    """Pack all four prebuilt release archives + manifest + SHA256SUMS into dist, then the installation environment with
-    their digests in it (installer.img, listed in SHA256SUMS after them), then run the compliance gate."""
+def pack(output, inputs, dist, build, *, build_missing=True, installer_image=None):
+    """Pack all four prebuilt release archives + manifest + SHA256SUMS into dist, then the installation environment (installer.img,
+    listed in SHA256SUMS after them), then run the compliance gate. The environment is INSTALLER_IMAGE, a board's own, or built
+    with the digests of the archives in it."""
     output, inputs, dist = Path(output).resolve(), Path(inputs).resolve(), Path(dist).resolve()
     if build_missing:
         _ensure_source_products(output, inputs, build)
@@ -389,14 +395,13 @@ def pack(output, inputs, dist, build, *, build_missing=True):
         ('erhai-esp.fd', output / 'erhai-esp.fd', 0o644),
         ('UniXNU.efi', output / 'UniXNU.efi', 0o644),
         ('Ext4Dxe.efi', output / 'Ext4Dxe.efi', 0o644),
-        ('boot-inputs/erhai-abl.dtb', output / 'boot-inputs/erhai-abl.dtb', 0o644),
+        *([('boot-inputs/erhai-abl.dtb', output / 'boot-inputs/erhai-abl.dtb', 0o644)] if build['has_boot_device_tree']() else []),
         *(('boot-inputs/' + part.name, part, 0o644) for part in parts),
     ]
 
-    # 2. Userland archive: graphics, release-only utilities (no DEV_BINARIES), wifi binaries/plists (no WCN7860 blobs), rotate, krunkit.
+    # 2. Userland archive: graphics, release-only utilities (no DEV_BINARIES), wifi binaries/plists (no WCN7860 blobs), SERVES.
     utilities_mod = runpy.run_path(str(REPO / 'tools/build-support/utilities.py'))
     wifi_mod = runpy.run_path(str(REPO / 'tools/build-support/wifi.py'))
-    rotate_mod = runpy.run_path(str(REPO / 'tools/build-support/rotate.py'))
     userland_items = []
     userland_items += _collect_dir_items(output / 'graphics/TurnipMetal.bundle', 'graphics/TurnipMetal.bundle')
     userland_items += [
@@ -412,12 +417,9 @@ def pack(output, inputs, dist, build, *, build_missing=True):
         if rel.startswith('Library/Firmware/'):
             continue
         userland_items.append(('wifi/install/' + rel, path, mode))
-    rot_root = output / 'rotate/install'
-    for path, mode in rotate_mod['install_entries'](rot_root):
-        userland_items.append(('rotate/install/' + path.relative_to(rot_root).as_posix(), path, mode))
-    krunkit_root = output / 'krunkit/install'
-    for path, mode in runpy.run_path(str(REPO / 'tools/build-support/krunkit.py'))['install_entries'](krunkit_root):
-        userland_items.append(('krunkit/install/' + path.relative_to(krunkit_root).as_posix(), path, mode))
+    for name, module in served().items():
+        userland_items += [(path.relative_to(output).as_posix(), path, mode)
+                           for path, mode in module['install_entries'](output / name / 'install')]
 
     # 3. Kernel + 33 unlinked persistent kext objects (no Apple KC, no IOMobileFramebufferABI.h).
     kernel_items = [
@@ -454,7 +456,7 @@ def pack(output, inputs, dist, build, *, build_missing=True):
 
     manifest = {
         'format': MANIFEST_FORMAT,
-        'version': (REPO / 'VERSION').read_text().strip(),
+        'version': IDENTITY['version'](),
         'container_image': build['PIN']['container']['image'],
         'container_registry': build['PIN']['container'].get('registry', ''),
         'guest_release': components['host_tools']['guest_release'],
@@ -467,10 +469,10 @@ def pack(output, inputs, dist, build, *, build_missing=True):
 
     sums = ''.join(f'{sha256_file(dist / name)}  {name}\n' for name in sorted([MANIFEST_NAME, *ARCHIVE_NAMES.values()]))
     (dist / SUMS_NAME).write_text(sums)
-    if build_missing:
+    if build_missing and installer_image is None:
         subprocess.run([sys.executable, REPO / 'tools/installer-build', '--inputs', inputs, '--output', output / 'ram-installer',
                         '--prebuilt-sums', dist / SUMS_NAME], check=True)
-    shutil.copyfile(output / 'ram-installer/installer.img', dist / INSTALLER_NAME)
+    shutil.copyfile(installer_image or output / 'ram-installer/installer.img', dist / INSTALLER_NAME)
     (dist / SUMS_NAME).write_text(sums + f'{sha256_file(dist / INSTALLER_NAME)}  {INSTALLER_NAME}\n')
 
     verify_clean_prebuilt(dist)
@@ -599,8 +601,6 @@ def verify_clean_prebuilt(dist):
     collection_mod = runpy.run_path(str(REPO / 'tools/build-support/collection.py'))
     utilities_mod = runpy.run_path(str(REPO / 'tools/build-support/utilities.py'))
     wifi_mod = runpy.run_path(str(REPO / 'tools/build-support/wifi.py'))
-    rotate_mod = runpy.run_path(str(REPO / 'tools/build-support/rotate.py'))
-    krunkit_mod = runpy.run_path(str(REPO / 'tools/build-support/krunkit.py'))
 
     with tempfile.TemporaryDirectory(prefix='.verify-prebuilt-') as tmp:
         tmp_dir = Path(tmp)
@@ -628,8 +628,9 @@ def verify_clean_prebuilt(dist):
 
                 if role == 'boot':
                     kc = runpy.run_path(str(REPO / 'tools/boot-build-kc.py'))
-                    required = {'stage0.bin', 'erhai-esp.fd', 'UniXNU.efi', 'Ext4Dxe.efi', 'boot-inputs/erhai-abl.dtb',
-                                'boot-inputs/' + kc['ESP_SHIM'], 'boot-inputs/' + kc['BOARD_DTB']}
+                    required = {'stage0.bin', 'erhai-esp.fd', 'UniXNU.efi', 'Ext4Dxe.efi',
+                                'boot-inputs/' + kc['ESP_SHIM'], 'boot-inputs/' + kc['BOARD_DTB'],
+                                *(['boot-inputs/erhai-abl.dtb'] if 'device_tree' in BOARD['CONFIG']['boot'] else [])}
                     missing = sorted(required - set(members))
                     if missing:
                         violations.append(f'{filename}: missing required boot files: {missing}')
@@ -646,9 +647,8 @@ def verify_clean_prebuilt(dist):
                         *(f'utilities/install/{rel}' for rel in utilities_mod['REQUIRED_RELEASE']),
                         *(f'wifi/install/usr/local/libexec/{name}' for name in (*wifi_mod['BIN'], 'sm8750-airportd-kick')),
                         *(f'wifi/install/Library/LaunchDaemons/{label}.plist' for label in wifi_labels),
-                        f'rotate/install/usr/local/libexec/{rotate_mod["NAME"]}',
-                        f'rotate/install/Library/LaunchAgents/{rotate_mod["JOB"]}',
-                        *(path.as_posix() for path, _ in krunkit_mod['install_entries'](Path('krunkit/install'))),
+                        *(path.as_posix() for name, module in served().items()
+                          for path, _ in module['install_entries'](Path(name, 'install'))),
                     }
                     missing = sorted(required - set(members))
                     if missing:
@@ -684,8 +684,6 @@ def verify_clean_prebuilt(dist):
                                 obj_arc = obj.removeprefix('/build/')
                                 if obj_arc not in members:
                                     violations.append(f'{filename}: missing object {obj_arc} referenced by {objs_arc}')
-                    if 'native-kexts/Sm8750UsbHostStackA2.json' not in members:
-                        violations.append(f'{filename}: missing native-kexts/Sm8750UsbHostStackA2.json')
 
                 elif role == 'host_tools':
                     guest_rel = manifest.get('guest_release', '')
@@ -728,9 +726,9 @@ def _download_file(url, dest, expected_sha256=None):
 
 def resolve_source(source, inputs):
     """Resolve --prebuilt argument ('auto', URL, or local dir) to a local directory containing verified archives."""
-    version = (REPO / 'VERSION').read_text().strip()
+    version = IDENTITY['version']()
     if source == 'auto':
-        base = (os.environ.get('ERHAI_PREBUILT_URL') or f'{DEFAULT_RELEASE_BASE}/v{version}').rstrip('/')
+        base = (os.environ.get('ERHAI_PREBUILT_URL') or f'{IDENTITY["RELEASES"]}/v{version}').rstrip('/')
     elif source.startswith(('http://', 'https://')):
         base = source.rstrip('/')
     else:
@@ -768,7 +766,7 @@ def resolve_source(source, inputs):
 
 
 def _check_manifest_compatibility(manifest, build):
-    want_ver = (REPO / 'VERSION').read_text().strip()
+    want_ver = IDENTITY['version']()
     want_comp = expected_components(build)
     mismatches = []
     if manifest.get('version') != want_ver:
@@ -831,14 +829,13 @@ def unpack(dist, output):
 
     # Rebuild local install.tar archives for wifi, utilities, and rotate.
     utilities_mod = runpy.run_path(str(REPO / 'tools/build-support/utilities.py'))
-    rotate_mod = runpy.run_path(str(REPO / 'tools/build-support/rotate.py'))
     _write_install_tar(wifi_root, wifi_mod['install_entries'](wifi_root), output / 'wifi/install.tar')
     _write_install_tar(output / 'utilities/install',
                        utilities_mod['install_entries'](output / 'utilities/install', development=False),
                        output / 'utilities/install.tar')
-    _write_install_tar(output / 'rotate/install',
-                       rotate_mod['install_entries'](output / 'rotate/install'),
-                       output / 'rotate/install.tar')
+    if rotate := served().get('rotate'):
+        _write_install_tar(output / 'rotate/install', rotate['install_entries'](output / 'rotate/install'),
+                           output / 'rotate/install.tar')
 
 
 def hydrate(source, inputs, output, build):
@@ -866,11 +863,13 @@ def hydrate(source, inputs, output, build):
     (output / 'erhai-esp.inputs.sha256').write_text(comp['firmware_esp'])
     (output / '.stage0-version').write_text(comp['stage0'])
     (output / 'boot-inputs/.parts-version').write_text(comp['boot_parts'])
-    (output / 'ram-installer/.installer-version').write_text(comp['installer'])
+    if 'installer' in comp:
+        (output / 'ram-installer/.installer-version').write_text(comp['installer'])
     (output / 'graphics.inputs.sha256').write_text(f"{comp['graphics']}\nprebuilt")
     (output / 'utilities/.utilities-version').write_text(comp['utilities'])
     (output / 'wifi/.artifacts-version').write_text(comp['wifi_user'])
-    (output / 'rotate/.rotate-version').write_text(comp['rotate'])
-    (output / 'krunkit/.version').write_text(comp['krunkit'])
+    for name, stamp in (('rotate', '.rotate-version'), ('krunkit', '.version')):
+        if name in comp:
+            (output / name / stamp).write_text(comp[name])
     print(f'==> Hydrated prebuilt artifacts ({manifest["version"]}) from {dist}', flush=True)
     return output / 'prebuilt-host-tools'

@@ -79,11 +79,20 @@ def linux_release(inputs, directory):
     return parts
 
 
+def identity():
+    """The name and version of the product, and where it is released."""
+    return runpy.run_path(str(REPO / 'tools/project_identity.py'))
+
+
+def has_boot_device_tree():
+    return 'device_tree' in board()['boot']
+
+
 def boot_device_tree(output, inputs):
     """The device tree of this board's no-Android boot image, or None where the bootloader uses the one in flash."""
-    source = board_files()['CONFIG']['boot'].get('device_tree')
-    if source is None:
+    if not has_boot_device_tree():
         return None
+    source = board()['boot']['device_tree']
     if source != 'linux_boot':
         sys.exit(f'board.toml: [boot] device_tree {source!r} names no pinned boot image')
     directory = output / 'boot-inputs'
@@ -508,6 +517,7 @@ def ensure_driver_groups(output, inputs, groups, versions, persistent=False):
 def collection_link_version(persistent, kernel_macho_sha, versions):
     board = board_files()
     meta = {
+        'project': [identity()['NAME'], identity()['version']()],
         'persistent': bool(persistent),
         'kernel_macho_sha256': kernel_macho_sha,
         'drivers': versions,
@@ -519,7 +529,7 @@ def collection_link_version(persistent, kernel_macho_sha, versions):
     return product_key(
         meta, REPO / 'tools/build-support/collection.py', REPO / 'tools/build-support/normalize-bluetooth-codeless.py',
         REPO / 'tools/build-support/compact-kc-linkedit.py', *sources(REPO / 'tools/build-support/kc', '*.py'),
-        REPO / 'kernel/config/desktop-kc-keep.txt', REPO / 'VERSION', REPO / 'tools/project_identity.py',
+        REPO / 'kernel/config/desktop-kc-keep.txt', REPO / 'tools/project_identity.py',
         *sources(REPO / 'drivers', '*.json'), board['DIR'] / 'modules.toml', *sources(board['DRIVERS'], '*.json'))
 
 
@@ -560,10 +570,11 @@ def collection(output, inputs, persistent):
 def kernel_version():
     root = REPO / 'kernel/patches/xnu-12377.121.6'
     meta = {k: PIN[k] for k in ('builder', 'container', 'kdk', 'sdk', 'mac17j_segments')}
+    meta['project'] = [identity()['NAME'], identity()['version']()]
     meta['sdam_poll_offset'] = board().get('sleep', {}).get('sdam_poll_offset', 0)
     return product_key(meta, REPO / 'pins/kernel.lock.toml', root / 'series', *sources(root, '*.patch'),
                        REPO / 'tools/build-support/kernel.py', REPO / 'tools/build-support/kdk-headers.py', REPO / 'tools/xnu-tree',
-                       REPO / 'tools/project_identity.py', REPO / 'VERSION')
+                       REPO / 'tools/project_identity.py')
 
 
 def kernel_toolchain_version():
@@ -1193,7 +1204,7 @@ def pack_boot(output, inputs, data, trust, persistent=False, esp=False, reset_af
             run(sys.executable, *command, env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
         else:
             # A RAM boot image carries the payload behind the FD, so its loader is compiled for this payload's size.
-            revision = runpy.run_path(str(REPO / 'tools/project_identity.py'))['revision']()
+            revision = identity()['revision']()
             board = board_files()
             # A board's files outside this repository are mounted where they are.
             sources = [path for path in board['PATHS'] if not path.is_relative_to(REPO)]
@@ -1411,7 +1422,8 @@ def bundle(output, inputs, layout, recipe=None, esp_files=None, dry_run=False, d
         step('XNU kernel update', python, __file__, 'kernel-update', '--inputs', inputs, '--output', output)
     if installer_image is None:
         installer_image = output / 'ram-installer/installer.img'
-        step('RAM installer', python, REPO / 'tools/installer-build', '--inputs', inputs, '--output', installer_image.parent)
+        if prebuilt is None or not board_files()['OUTSIDE']:
+            step('RAM installer', python, REPO / 'tools/installer-build', '--inputs', inputs, '--output', installer_image.parent)
     sectors = disk_sectors or _layout_names()['DISK_PRESETS'][disk_gib]
     model = model or _layout_names()['DEFAULT_MODEL']
     size_args = (['--model', model, '--disk-sectors', str(sectors)] +
@@ -1442,7 +1454,7 @@ def bundle(output, inputs, layout, recipe=None, esp_files=None, dry_run=False, d
          '--installer-image', installer_image, '--disk', disk, '--payload', payload,
          '--stage0', output / 'stage0.bin', '--uefi-esp', loader, '--layout', layout,
          *size_args,
-         '--version', (REPO / 'VERSION').read_text().strip(), '--esp-files', esp_stage,
+         '--version', identity()['version'](), '--esp-files', esp_stage,
          '--output', work / 'bundle')
     if not dry_run:
         shutil.rmtree(final, ignore_errors=True)
@@ -1515,7 +1527,7 @@ def main():
                         help='total Linux (linux_rootfs + linux_data) allocation in GiB (default: 50/50 split)')
     parser.add_argument('--esp-files', type=Path, help='bundle: extra shared ESP file tree')
     parser.add_argument('--installer-image', type=Path, metavar='FILE',
-                        help='bundle: the RAM environment tools/install works in, sealed to fill boot_a, of a board with its own')
+                        help='bundle, prebuilt: the RAM environment tools/install works in, sealed to fill boot_a, of a board with its own')
     parser.add_argument('--reboot-to-bootloader', action='store_true',
                         help='stage0: every later reset stops in fastboot; for an image that is only started with fastboot boot')
     parser.add_argument('--update-only', action='store_true', help='bundle: package only the files for tools/install update')
@@ -1576,8 +1588,12 @@ def main():
         parser.error('--dist requires prebuilt')
     if args.target == 'prebuilt' and args.dist is None:
         parser.error('prebuilt requires --dist DIR')
-    if args.target != 'bundle' and (args.esp_files or args.dry_run or args.installer_image):
-        parser.error('--esp-files, --installer-image and --dry-run require bundle')
+    if args.target != 'bundle' and (args.esp_files or args.dry_run):
+        parser.error('--esp-files and --dry-run require bundle')
+    if args.installer_image and (args.target not in ('bundle', 'prebuilt') or args.prebuilt is not None):
+        parser.error('--installer-image requires prebuilt, or bundle without --prebuilt, whose archives come with one')
+    if board_files()['OUTSIDE'] and args.target in ('bundle', 'prebuilt') and args.prebuilt is None and not args.installer_image:
+        parser.error(f'{board_files()["DIR"]} needs its own installation environment: --installer-image')
     if args.reboot_to_bootloader and args.target != 'stage0':
         parser.error('--reboot-to-bootloader requires stage0')
     sectors = args.disk_sectors or layout_mod['DISK_PRESETS'][args.disk_gib]
@@ -1601,7 +1617,7 @@ def _dispatch(args, output, inputs, mode, data_size):
         if dist.is_relative_to(REPO):
             sys.exit('Write prebuilt archives outside the source repository')
         prebuilt_mod = runpy.run_path(str(REPO / 'tools/build-support/prebuilt.py'))
-        prebuilt_mod['pack'](output, inputs, dist, globals())
+        prebuilt_mod['pack'](output, inputs, dist, globals(), installer_image=args.installer_image)
         print(dist / prebuilt_mod['MANIFEST_NAME'])
         return
     if args.target == 'bundle':

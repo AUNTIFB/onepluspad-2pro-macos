@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Project version and attribution shared by the boot and image builders."""
+"""Version, attribution and release address of the product (tools/board.py), shared by the builders and the installer."""
 from datetime import datetime, timezone
 import os
 from pathlib import Path
@@ -9,12 +9,14 @@ import subprocess
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-BOARD = runpy.run_path(str(ROOT / 'tools/board.py'))['CONFIG']
+_board = runpy.run_path(str(ROOT / 'tools/board.py'))
+BOARD, VERSION, DRIVERS = (_board[name] for name in ('CONFIG', 'VERSION', 'DRIVERS'))
 NAME = BOARD['project']['name']
 PRODUCT = BOARD['adt']['product']['string']['product-name']
 # The UniXNU/DarwinBoot revision of boot/darwin/DarwinBoot (see NOTICE); it names the loader in the firmware identity.
 DARWINBOOT = '8544957e04bdc43e2aac9243764ac16979f15c42'
 URL = 'https://github.com/yzddmr6/' + NAME
+RELEASES = URL + '/releases/download'
 # README of the installed identity directory, in both documentation languages.
 README = {
     'README': f"""{BOARD['project']['product_zh']} 原生 macOS
@@ -38,8 +40,14 @@ To upgrade, get the new release from the project URL and run tools/install updat
 }
 
 
+def repository():
+    if VERSION is None:
+        raise ValueError(f'No VERSION above {_board["DIR"]}: the repository a board is in names the version of what is built for it')
+    return VERSION.parent
+
+
 def version():
-    return (ROOT / 'VERSION').read_text().strip()
+    return (repository() / 'VERSION').read_text().strip()
 
 
 # git archive fills this in (.gitattributes export-subst), so a release's source archive knows its commit without .git.
@@ -50,9 +58,9 @@ def revision():
     # The builder passes the revision into its containers, which cannot read a worktree's git directory.
     if os.environ.get('PROJECT_REVISION'):
         return os.environ['PROJECT_REVISION']
-    if not ARCHIVED.startswith('$'):
+    if repository() == ROOT and not ARCHIVED.startswith('$'):
         return ARCHIVED[:12]
-    return subprocess.check_output(['git', '-C', ROOT, 'rev-parse', '--short=12', 'HEAD'], text=True).strip()
+    return subprocess.check_output(['git', '-C', repository(), 'rev-parse', '--short=12', 'HEAD'], text=True).strip()
 
 
 def firmware():
@@ -88,6 +96,15 @@ def kext_entries(entries, descriptors):
                 entry['OSBundleLibraries'][dependency] = version()
 
 
+def _notices(repo, target):
+    target.mkdir(exist_ok=True)
+    for name in ('NOTICE', 'LICENSE'):
+        shutil.copyfile(repo / name, target / name)
+    for source in (repo / 'LICENSES').glob('*.txt'):
+        (target / 'LICENSES').mkdir(exist_ok=True)
+        shutil.copyfile(source, target / 'LICENSES' / source.name)
+
+
 def stage(directory):
     # directory holds only the identity: start empty, so a file removed from the repository leaves the image too.
     shutil.rmtree(directory, ignore_errors=True)
@@ -95,17 +112,16 @@ def stage(directory):
     target.mkdir(parents=True, exist_ok=True)
     date = datetime.fromtimestamp(int(os.environ['SOURCE_DATE_EPOCH']), timezone.utc) if 'SOURCE_DATE_EPOCH' in os.environ else datetime.now(timezone.utc)
     (target / 'VERSION').write_text(f'{version()}\ncommit={revision()}\nbuilt={date.date().isoformat()}\n')
-    shutil.copyfile(ROOT / 'NOTICE', target / 'NOTICE')
-    shutil.copyfile(ROOT / 'LICENSE', target / 'LICENSE')
-    for source in (ROOT / 'LICENSES').glob('*.txt'):
-        (target / 'LICENSES').mkdir(exist_ok=True)
-        shutil.copyfile(source, target / 'LICENSES' / source.name)
+    _notices(repository(), target)
+    if repository() != ROOT:
+        _notices(ROOT, target / 'components')
     # Preserve the full component notices and original license texts as well.
-    for source in sorted((ROOT / 'drivers').rglob('*')):
-        if source.is_file() and source.name in ('LICENSE', 'NOTICE', 'NOTICE.md'):
-            dest = target / 'components' / source.relative_to(ROOT)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, dest)
+    for repo, drivers in dict.fromkeys([(ROOT, ROOT / 'drivers'), (repository(), DRIVERS)]):
+        for source in sorted(drivers.rglob('*')):
+            if source.is_file() and source.name in ('LICENSE', 'NOTICE', 'NOTICE.md'):
+                dest = target / 'components' / source.relative_to(repo)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, dest)
     for name, text in README.items():
         (target / name).write_text(text)
     return target

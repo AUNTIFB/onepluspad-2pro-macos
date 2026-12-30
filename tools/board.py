@@ -4,7 +4,10 @@ paths of the board's files, its parameters and its driver modules from here.
 
 A board directory holds board.toml, gop.toml, one device tree source (.dts), status-profile.json5 and modules.toml,
 which says where the board's drivers, vendor firmware and pins are and which drivers it has. A uefi.patch there is
-applied over firmware/erhai/uefi-erhai.patch."""
+applied over firmware/erhai/uefi-erhai.patch.
+
+The product is the repository the board is in, the nearest directory above it with a VERSION: what is built has its version,
+its commit and its NOTICE, and is released there (tools/project_identity.py)."""
 import os
 from pathlib import Path
 import tomllib
@@ -20,9 +23,10 @@ _manifest = tomllib.loads((DIR / 'modules.toml').read_text())
 DRIVERS, FIRMWARE, PINS = (Path(os.path.normpath(DIR / _manifest[name])) for name in ('drivers', 'firmware', 'pins'))
 MODULES = tuple(_manifest['modules'])   # what the kernel collection links, in this order
 GROUPS = _manifest['group']             # {directory of DRIVERS: what its compile.py builds and what it includes}
+VERSION = next((d / 'VERSION' for d in DIR.absolute().parents if (d / 'VERSION').is_file()), None)
 
 # Build containers see this repository at /project, and a board from outside it at /board.
-PATHS = tuple(dict.fromkeys((DIR, DRIVERS, FIRMWARE, PINS)))
+PATHS = tuple(dict.fromkeys((DIR, DRIVERS, FIRMWARE, PINS, *([VERSION] if VERSION else []))))
 OUTSIDE = not DIR.is_relative_to(REPO)
 ROOT = Path(os.path.commonpath(PATHS)) if OUTSIDE else REPO
 

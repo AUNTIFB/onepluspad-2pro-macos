@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import struct
@@ -211,6 +212,42 @@ class PrebuiltTests(unittest.TestCase):
                 (host_tools / 'mkapfs').write_bytes(b'CORRUPTED')
                 with self.assertRaises(apfs_vm.Failed):
                     apfs_vm.Tools(root / 'vm-work2').mkapfs()
+
+    def test_a_board_of_another_repository_releases_its_own_parts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            board = root / 'product/board'
+            shutil.copytree(REPO / 'boards/erhai', board)
+            for name, old, new in (('board.toml', r'(?m)^device_tree = .*\n', ''), ('modules.toml', r'"\.\./\.\./', f'"{REPO}/'),
+                                   ('modules.toml', r'"Sm8750Sensors",?', '')):
+                (board / name).write_text(re.sub(old, new, (board / name).read_text()))
+            (root / 'product/VERSION').write_text('0.3.0\n')
+            for command in (['init', '-q'], ['add', '-A'],
+                            ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'board: first']):
+                subprocess.run(['git', '-C', board.parent, *command], check=True)
+            environment = root / 'ram-linux.img'
+            environment.write_bytes(b'OWN' * 16 + b'AVBf' + b'\0' * 60)
+            out, inputs = root / 'out', root / 'inputs'
+            out.mkdir()
+            inputs.mkdir()
+            with patch.dict(os.environ, BOARD_DIR=str(board)):
+                build = runpy.run_path(str(REPO / 'tools/build'))
+                prebuilt = runpy.run_path(str(REPO / 'tools/build-support/prebuilt.py'))
+                _populate_synthetic_output(out, build)
+                for built_only_for_the_tablet in ('ram-installer', 'rotate'):
+                    shutil.rmtree(out / built_only_for_the_tablet)
+                (out / 'boot-inputs/erhai-abl.dtb').unlink()
+                prebuilt['pack'](out, inputs, root / 'dist', build, build_missing=False, installer_image=environment)
+                manifest = prebuilt['verify_clean_prebuilt'](root / 'dist')
+                prebuilt['hydrate'](str(root / 'dist'), inputs, root / 'hydrated', build)
+                with self.assertRaisesRegex(ValueError, 'does not match this repository checkout'):
+                    (board.parent / 'VERSION').write_text('0.3.1\n')
+                    prebuilt['hydrate'](str(root / 'dist'), inputs, root / 'other', build)
+            self.assertEqual(manifest['version'], '0.3.0')
+            for name in ('installer', 'abl_dtb_sha256', 'rotate'):
+                self.assertNotIn(name, manifest['components'])
+            self.assertIn('krunkit', manifest['components'])
+            self.assertEqual((root / 'hydrated/ram-installer/installer.img').read_bytes(), environment.read_bytes())
 
     def _inject_and_rehash(self, dist, role, extra_name, extra_bytes):
         filename = self.prebuilt['ARCHIVE_NAMES'][role]

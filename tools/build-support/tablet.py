@@ -60,6 +60,7 @@ BESIDE = 24 * GIB   # the new system disk beside an installed one: what macOS 27
 STAGES, BESIDE_STAGES = 8, 5   # of an assembly's progress: beside an installed system, the rest is the copy's
 CHUNK = 128 * MIB   # an APFS chunk of 4 KiB blocks: the container grows by whole chunks
 MODULE = Path('/lib/modules/apfs.ko')
+IDENTITY = runpy.run_path(str(REPO / 'tools/project_identity.py'))
 PROGRAMS = Path('/opt/erhai/bin')         # mkapfs, apfsck and macho-inventory built for the tablet
 SUMS = Path('/opt/erhai/prebuilt.sha256')  # the release's prebuilt archives: SHA-256, two spaces, file name
 APPLE = ('OS', 'Cryptex1,SystemOS', 'Cryptex1,AppOS', 'StaticTrustCache', 'Cryptex1,SystemTrustCache', 'Cryptex1,AppTrustCache')
@@ -610,8 +611,8 @@ def make_system(disk, size, grown, logical, layout, recipe, downloads, progress,
     # Downloads: the prebuilt archives, Apple's OS image (decrypted straight into the main container's place), the rest.
     # What a previous attempt finished is kept: the OS image (decrypted again, the zeroing cleared its place) and the
     # other members as their plain images.
-    version = (REPO / 'VERSION').read_text().strip()
-    source = prebuilt_source or f'{runpy.run_path(str(SUPPORT / "prebuilt.py"))["DEFAULT_RELEASE_BASE"]}/v{version}'
+    version = IDENTITY['version']()
+    source = prebuilt_source or f'{IDENTITY["RELEASES"]}/v{version}'
     ipsw, members = apple_members(build['PIN']['desktop_collection']['build'])
     prebuilt_bytes = sum((Path(source) / n).stat().st_size for n in runpy.run_path(str(SUPPORT / 'prebuilt.py'))
                          ['ARCHIVE_NAMES'].values()) if not isinstance(source, list) and Path(str(source)).is_dir() else PREBUILT_BYTES
@@ -817,8 +818,8 @@ def update(esp, layout, downloads, progress=None, *, product, out=None, model=No
     try:
         tools = apfs_vm.Local(work, module, programs)
         installed = json.loads((esp / 'EFI/DARWIN/VERSION').read_text())
-        version = (REPO / 'VERSION').read_text().strip()
-        source = prebuilt_source or f'{runpy.run_path(str(SUPPORT / "prebuilt.py"))["DEFAULT_RELEASE_BASE"]}/v{version}'
+        version = IDENTITY['version']()
+        source = prebuilt_source or f'{IDENTITY["RELEASES"]}/v{version}'
         ipsw, members = apple_members(build['PIN']['desktop_collection']['build'])
         kernelcache = members['KernelCache']
         fetched = Progress(progress, 'download', update_bytes())

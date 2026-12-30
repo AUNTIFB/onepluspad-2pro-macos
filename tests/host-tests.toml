@@ -1178,7 +1178,7 @@ run = "python3 tests/build/test_kc_hooks.py"
 
 [[test]]
 name = "board-dir"
-paths = ["tests/build/test_board_dir.py", "tools/board.py", "tools/build", "tools/build-support/", "tools/boot-hook.py", "tools/installer/layout.py", "drivers/soc/usb/host/board-header.py", "boards/erhai/"]
+paths = ["tests/build/test_board_dir.py", "tools/board.py", "tools/project_identity.py", "tools/installer-build", "tools/build", "tools/build-support/", "tools/boot-hook.py", "tools/installer/layout.py", "drivers/soc/usb/host/board-header.py", "boards/erhai/"]
 run = "python3 tests/build/test_board_dir.py"
 
 [[test]]
@@ -1928,6 +1928,7 @@ run = "python3 -m unittest tests/boot/test_dynamic_memory.py"
 name = "prebuilt-release"
 paths = [
   "tools/build-support/prebuilt.py",
+  "tools/project_identity.py",
   "tools/build-support/preflight.py",
   "tools/build-support/volumes.py",
   "tools/build-support/utilities.py",

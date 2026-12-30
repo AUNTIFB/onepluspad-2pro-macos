@@ -24,7 +24,8 @@ BINARIES = ('usr/local/bin/gop-shot', 'usr/local/bin/erhai-torch', 'usr/local/bi
             'usr/local/libexec/ErhaiCameraExtension.systemextension/Contents/MacOS/ErhaiCameraExtension',
             'System/Library/Video/Plug-Ins/Sm8750VideoService.bundle/Contents/MacOS/Sm8750VideoService',
             'System/Library/Audio/Plug-Ins/HAL/ErhaiAOPAudioPlugin.driver/Contents/MacOS/ErhaiAOPAudioPlugin')
-SCRIPTS = ('usr/local/bin/erhai-update',)
+# It leaves an update for the installation environment on the ESP, which a board of another repository does not have.
+SCRIPTS = () if runpy.run_path(str(PROJECT / 'tools/board.py'))['OUTSIDE'] else ('usr/local/bin/erhai-update',)
 DEV_BINARIES = ('usr/local/bin/erhai-bt-probe', 'usr/local/bin/erhai-abi-probe')
 REQUIRED_RELEASE = (*BINARIES, *SCRIPTS, 'Applications/ErhaiCamera.app/Contents/Info.plist',
                     'Applications/ErhaiStatus.app/Contents/Info.plist',
@@ -97,6 +98,7 @@ def version():
     files = runpy.run_path(str(PROJECT / 'tools/board.py'))
     board = files['CONFIG']
     layout = runpy.run_path(str(PROJECT / 'tools/installer/layout.py'))
+    identity = runpy.run_path(str(PROJECT / 'tools/project_identity.py'))
     meta = {
         'container': pin['container'],
         'mac_sdk': pin['mac_sdk'],
@@ -108,11 +110,11 @@ def version():
         'erhaistatus': erhaistatus_pin(),
         'erhai-update': update_script(),
         'product': board['adt']['product']['string']['product-name'],
+        'project': [identity['NAME'], identity['version']()],
     }
     state = hashlib.sha256(json.dumps(meta, sort_keys=True).encode())
     pc = runpy.run_path(str(PROJECT / 'tools/build-support/product_cache.py'))
     paths = [
-        PROJECT / 'VERSION',
         PROJECT / 'tools/project_identity.py',
         PROJECT / 'tools/build-support/utilities.py',
         PROJECT / 'boot/stage0/handoff.h',
