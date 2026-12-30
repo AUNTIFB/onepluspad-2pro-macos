@@ -963,7 +963,7 @@ The board's own drivers are in the `drivers` directory of `modules.toml`, one su
 
 ### Version identity
 
-The project version is read only from `VERSION` at the source root, for a board in another repository from that repository's; the commit is read from the same repository's Git HEAD at build time, and a source archive without `.git` builds as well. XNU, the kernel collection, the camera app and the system disk share this source; how to see it on the tablet is in [How to check the version](FAQ.en.md#how-to-check-the-version).
+The project version is read only from `VERSION` at the source root, for a board in another repository from that repository's; the commit is read from the same repository's Git HEAD at build time. A source archive, which has no `.git`, carries it in `.commit` and builds as well. XNU, the kernel collection, the camera app and the system disk share this source; how to see it on the tablet is in [How to check the version](FAQ.en.md#how-to-check-the-version).
 
 The `copyright` field of each driver's JSON description is mandatory and gives the bundle's copyright; the camera uses the field of the same name in `APP_CONFIG`. Purely original components set an empty string, to which the build appends the project copyright; a missing or non-string field fails the build.
 

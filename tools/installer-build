@@ -422,12 +422,8 @@ def native(work):
         target = root / 'opt/erhai/src' / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / name, target)
-    # The commit, as a release's source archive records it (.gitattributes export-subst): there is no .git here.
-    identity = root / 'opt/erhai/src/tools/project_identity.py'
-    marker = "ARCHIVED = '$Format:%H$'"
-    if marker not in identity.read_text():
-        raise ValueError(f'{identity}: no {marker}')
-    identity.write_text(identity.read_text().replace(marker, f"ARCHIVED = '{options['revision']}'"))
+    # As in a source archive: there is no .git here.
+    (root / 'opt/erhai/src/.commit').write_text(options['revision'] + '\n')
     apfs_tools(work, root)
     # The interface finds its face beside itself.
     (root / 'opt/erhai/ui').mkdir()
@@ -501,10 +497,6 @@ def native(work):
                   session_seconds=seconds, cmdline=cmdline.decode())
     (work / 'build.json').write_text(json.dumps(output, indent=2) + '\n')
     print(json.dumps(output, indent=2))
-
-
-def revision():
-    return subprocess.check_output(['git', '-C', REPO, 'rev-parse', 'HEAD'], text=True).strip()
 
 
 def source_files():
@@ -651,7 +643,7 @@ def main():
         jobs = build['build_jobs'](max(1, min(int(os.environ.get('ERHAI_BUILD_JOBS') or 8), os.cpu_count() or 1)))
         (stage / 'options.json').write_text(json.dumps(dict(
             session_seconds=args.session_seconds, version=linux['version'], addresses=linux['addresses'],
-            boot_bytes=build['board']()['boot']['stage0']['boot_bytes'], jobs=int(jobs), revision=revision(),
+            boot_bytes=build['board']()['boot']['stage0']['boot_bytes'], jobs=int(jobs), revision=IDENTITY['revision'](),
             sources=[path.relative_to(REPO).as_posix() for path in source_files()],
             release_base=args.release_base or IDENTITY['RELEASES'])))
         in_container(build, inputs_dir, stage, source, jobs, 'extract_sysroot', 'modules', 'native')

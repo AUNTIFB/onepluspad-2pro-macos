@@ -417,8 +417,8 @@ class PrebuiltTests(unittest.TestCase):
             out, inputs = root / 'out', root / 'inputs'
             out.mkdir()
             inputs.mkdir()
-            # Prebuilt preflight must NOT ask for Xcode, KDK, gcc-13, make, cc, git, patch, libelf or Docker.
-            absent = ('git', 'patch', 'make', 'cc', 'gcc-13', 'docker')
+            # Prebuilt preflight must NOT ask for Xcode, KDK, gcc-13, make, cc, patch, libelf or Docker.
+            absent = ('patch', 'make', 'cc', 'gcc-13', 'docker')
             with patch.object(shutil, 'which', side_effect=lambda cmd: None if cmd in absent else f'/usr/bin/{cmd}'), \
                  patch('subprocess.run', side_effect=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout='GNU tar\nstatically linked\n/var/lib/docker\n', stderr='')), \
                  patch('os.access', return_value=True), \
