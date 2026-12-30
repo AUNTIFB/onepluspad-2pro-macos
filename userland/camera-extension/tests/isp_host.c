@@ -72,7 +72,7 @@ static void test_ccm_and_tone_lut_invariants(void)
         lin, lut, yBuf, uvBuf, 8u, 8u,
         16u, 16u, 0u, 0u, 16u, 16u,
         8u, 8u, 3u,
-        3215u, 3215u, 3215u, ccm,
+        3215u, 3215u, 3215u, 4095, ccm,
         1u, 1, 0,
     };
     erhaiIspRenderBlocks(&job, 0u, 4u);
@@ -83,19 +83,18 @@ static void test_ccm_and_tone_lut_invariants(void)
   // Exact neutral invariance through erhaiIspShadePixel with equal gains.
   for (uint32_t v = 0; v <= 959u; v += 37u) {
     uint8_t r8 = 0, g8 = 0, b8 = 0;
-    erhaiIspShadePixel(v, v, v, 3215u, 3215u, 3215u, &ccm, lut, &r8, &g8, &b8);
+    erhaiIspShadePixel(v, v, v, 3215u, 3215u, 3215u, 4095, &ccm, lut, &r8, &g8, &b8);
     assert(r8 == g8 && g8 == b8);
   }
 
-  // Highlight clip protection: saturated sensor white under strong indoor AWB gains
-  // must stay near-white (no magenta dip on G).
+  // A blown highlight is white.
   uint8_t hr = 0, hg = 0, hb = 0;
-  erhaiIspShadePixel(959u, 959u, 959u, 5200u, 3900u, 7800u, &ccm, lut, &hr, &hg, &hb);
-  assert(hr == 255u && hb == 255u && hg >= 245u);
+  erhaiIspShadePixel(959u, 959u, 959u, 5200u, 3215u, 7800u, (959 * 3215) >> 10, &ccm, lut, &hr, &hg, &hb);
+  assert(hr == hg && hg == hb && hg >= 235u);
 
   // CCM improves channel separation for a desaturated raw skin/red tone (R=500, G=350, B=260).
   uint8_t sr = 0, sg = 0, sb = 0;
-  erhaiIspShadePixel(500u, 350u, 260u, 3215u, 3215u, 3215u, &ccm, lut, &sr, &sg, &sb);
+  erhaiIspShadePixel(500u, 350u, 260u, 3215u, 3215u, 3215u, 4095, &ccm, lut, &sr, &sg, &sb);
   assert(sr > sg + 25u && sg > sb + 25u);
 }
 
@@ -196,6 +195,16 @@ static void test_warm_awb_and_sc820cs_420v_bounds(void)
   assert(rc == 0);
   assert(warmAwb.gainB > 1.5f && warmAwb.gainB < 2.0f); // corrected upward, but not over-cooled to 2.0
   assert(warmAwb.gainR > 0.70f && warmAwb.gainR < 0.90f);
+
+  // A lamp in the middle of a scene that is green to the sensor, as every scene is, fills all of its sites. It is white.
+  fill_bggr_color(raw, sw, sh, stride, 224, 384, 264);
+  for (uint32_t y = sh / 2u - 60u; y < sh / 2u + 60u; ++y) memset(raw + (size_t)y * stride + 900u, 0xff, 240u);
+  ErhaiIspAwbState lampAwb = {0};
+  rc = renderPlain(raw, rawBytes, sw, sh, stride, 3u, 2u, lin, (size_t)sw * sh, &lampAwb, 1.0f, NULL, 1, yPlane, dw,
+                   uvPlane, dw, dw, dh);
+  assert(rc == 0 && lampAwb.gainR > 1.3f && lampAwb.gainB > 1.1f);
+  assert(yPlane[(dh / 2u) * dw + dw / 2u] >= 210u);
+  for (uint32_t c = 0; c < 2u; ++c) assert(abs(uvPlane[(dh / 4u) * dw + dw / 2u + c] - 128) <= 1);
 
   // 3) Bounds rejections
   assert(renderPlain(raw, rawBytes - 1, sw, sh, stride, 3u, 2u, lin, (size_t)sw * sh, &awb, 1.0f, NULL, 1, yPlane,
