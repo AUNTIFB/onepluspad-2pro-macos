@@ -59,6 +59,16 @@ struct ImageSpec {
   bool noHash = false, outside = false, notElf = false;
 };
 constexpr uint32_t kImgMin = 0xf500000;
+static void put16(std::vector<uint8_t> &b, size_t at, uint32_t v)
+{
+  b[at] = uint8_t(v);
+  b[at + 1] = uint8_t(v >> 8);
+}
+static void put32(std::vector<uint8_t> &b, size_t at, uint32_t v)
+{
+  put16(b, at, v);
+  put16(b, at + 2, v >> 16);
+}
 static std::vector<uint8_t> makeImage(const ImageSpec &s = {})
 {
   const unsigned n = 5;
