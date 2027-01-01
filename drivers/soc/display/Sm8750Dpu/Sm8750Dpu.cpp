@@ -742,7 +742,9 @@ void Sm8750Dpu::run()
     r = measure();
     reportRefresh(s, r);
     reportPath(s, m, r, summary, sizeof summary);
-    if (r.milliHz[0]) setProperty("sm8750-dpu-refresh-mhz", r.milliHz[0], 64);
+    // A command-mode panel's INTF counts only the frames sent to it.
+    const uint64_t rate = SM8750_DPU_COMMAND_PANEL ? kModes[0].hz * 1000ull : r.milliHz[0];
+    if (rate) setProperty("sm8750-dpu-refresh-mhz", rate, 64);
   }
   setProperty("sm8750-dpu-survey", summary);
   note("summary: %s", summary);
