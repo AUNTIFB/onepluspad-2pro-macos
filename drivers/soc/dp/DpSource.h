@@ -9,6 +9,7 @@
 #include "DpExternalModes.h"
 #include "DpQmpPhy.h"
 #include "DpStreamMath.h"
+#include "DpTestSink.h"
 
 namespace sm8750dp {
 
@@ -103,15 +104,26 @@ class DpSource {
   }
 
   // ------------------------------------------------------------------------------------------------------------------ AUX
-  DpAuxStatus auxRead(uint32_t address, uint8_t *bytes, size_t size) { return transfer(true, true, address, bytes, size); }
+  DpTestDisplay test = DpTestDisplay::None;   // one made up: it answers, and nothing is transferred
+  DpAuxStatus auxRead(uint32_t address, uint8_t *bytes, size_t size)
+  {
+    if (test == DpTestDisplay::None) return transfer(true, true, address, bytes, size);
+    for (size_t i = 0; i < size; ++i) bytes[i] = dpTestDpcd(test, address + uint32_t(i));
+    return DpAuxStatus::Ack;
+  }
   DpAuxStatus auxWrite(uint32_t address, const uint8_t *bytes, size_t size)
   {
+    if (test != DpTestDisplay::None) return DpAuxStatus::Ack;
     return transfer(true, false, address, const_cast<uint8_t *>(bytes), size);
   }
   // E-DDC: the segment, the offset, then the bytes; a sink that loses its place between two reads is told again every time, and one
   // whose answer was lost is past those bytes.
   DpAuxStatus readEdid(size_t offset, uint8_t *bytes, size_t size)
   {
+    if (test != DpTestDisplay::None) {
+      for (size_t i = 0; i < size; ++i) bytes[i] = dpTestEdid(test, offset + i);
+      return DpAuxStatus::Ack;
+    }
     uint8_t segment = uint8_t(offset >> 8), start = uint8_t(offset);
     for (unsigned i = 0;; ++i) {
       DpAuxStatus status = segment ? transfer(false, false, 0x30, &segment, 1) : DpAuxStatus::Ack;

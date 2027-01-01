@@ -211,7 +211,7 @@ private:
     DpDemand demand;
     thread_t passes;   // the port's, once it ran one
     bool clientFresh, soundClientFresh;
-    Sm8750PortDisplay testPort = {.lanes = 2, .hpd = true};   // the port of the test
+    Sm8750PortDisplay testPort = {.hpd = true};   // the port of the test
 
     static bool dpuPublished(void *self, void *, IOService *dpu, IONotifier *);
     static void withdrawn(IOService *self);
@@ -220,6 +220,7 @@ private:
     IOReturn select(const Sm8750DpuTiming &timing);
     static int testPlug(struct sysctl_oid *oid, void *self, int, struct sysctl_req *req);
     void registerTestPlug();
+    void plugTest(DpTestDisplay display) { output->test(display), testPort.lanes = dpTestLanes(display); }
 };
 OSDefineMetaClassAndStructors(Sm8750Dp, IOService)
 
@@ -251,7 +252,7 @@ void Sm8750Dp::pass(void *context, const Sm8750PortDisplay *port)
     DpDemand demand = self->demand;
     self->demand.mode = {};
     self->passes = current_thread();
-    demand.port = self->output->test != DpTestDisplay::None ? self->testPort : *port;
+    demand.port = self->output->test() != DpTestDisplay::None ? self->testPort : *port;
     demand.port.awake = port->awake;
     demand.client = self->host.client.plugged;
     const bool fresh = self->clientFresh, soundFresh = self->soundClientFresh;
@@ -347,15 +348,15 @@ IOReturn Sm8750Dp::callPlatformFunction(const OSSymbol *function, bool wait, voi
 int Sm8750Dp::testPlug(struct sysctl_oid *oid, void *context, int, struct sysctl_req *req)
 {
     auto *self = static_cast<Sm8750Dp *>(context);
-    const auto shown = [self] { return self->testPort.hpd ? int(self->output->test) : 0; };
+    const auto shown = [self] { return self->testPort.hpd ? int(self->output->test()) : 0; };
     int in = shown();
     const int error = sysctl_handle_int(oid, &in, 0, req);
     if (error || !req->newptr) return error;
-    if (in < 0 || in > int(DpTestDisplay::Qhd)) return EINVAL;
+    if (in < 0 || in > int(DpTestDisplay::Uhd120)) return EINVAL;
     IOLockLock(self->host.lock);
     self->testPort.plugs += in && in != shown();
     self->testPort.hpd = in;
-    if (in) self->output->test = DpTestDisplay(in);
+    if (in) self->plugTest(DpTestDisplay(in));
     IOLockUnlock(self->host.lock);
     sm8750_port_kick();
     return 0;
@@ -371,7 +372,7 @@ void Sm8750Dp::registerTestPlug()
     oid.oid_name = "sm8750_dp_test_plug";
     oid.oid_handler = testPlug;
     oid.oid_fmt = "I";
-    oid.oid_descr = "Test only (sm8750-dp=2): 0 pulls the made-up display, 1 plugs the one of 3840x2160 in, 2 the one of 2560x1440";
+    oid.oid_descr = "Test only (sm8750-dp=2): 0 pulls the made-up display, 1 plugs the one of 3840x2160 in, 2 the one of 2560x1440, 3 the one of 3840x2160 at 120 Hz";
     oid.oid_version = SYSCTL_OID_VERSION;
     sysctl_register_oid(&oid);
 }
@@ -389,7 +390,7 @@ bool Sm8750Dp::start(IOService *provider)
         if (!output) return false;
         new (output) DpOutput<DpHost>(host);
         if (mode == kSm8750DpTest) {
-            output->test = DpTestDisplay::Uhd;
+            plugTest(DpTestDisplay::Uhd);
             registerTestPlug();
         }
         retain();   // the port's passes have no end

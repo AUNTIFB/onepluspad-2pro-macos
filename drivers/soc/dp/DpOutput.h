@@ -6,7 +6,6 @@
 #include <Sm8750UsbcPort.h>
 #include "DpHotplug.h"
 #include "DpSource.h"
-#include "DpTestSink.h"
 
 namespace sm8750dp {
 
@@ -32,7 +31,9 @@ class DpOutput {
   DpOutput(const DpOutput &) = delete;
   DpOutput &operator=(const DpOutput &) = delete;
 
-  DpTestDisplay test = DpTestDisplay::None;   // DpTestSink.h's, which answers in place of the one on the port
+  // DpTestSink.h's, which answers in place of the one on the port.
+  void test(DpTestDisplay display) { source_.test = display; }
+  DpTestDisplay test() const { return source_.test; }
 
   DpHotplugStatus status() const { return status_; }
   DpLink link() const { return hotplug_.link(); }
@@ -101,22 +102,9 @@ class DpOutput {
   }
 
   // What DpHotplug asks.
-  DpAuxStatus auxRead(uint32_t address, uint8_t *bytes, size_t size)
-  {
-    if (test == DpTestDisplay::None) return source_.auxRead(address, bytes, size);
-    for (size_t i = 0; i < size; ++i) bytes[i] = dpTestDpcd(address + uint32_t(i));
-    return DpAuxStatus::Ack;
-  }
-  DpAuxStatus auxWrite(uint32_t address, const uint8_t *bytes, size_t size)
-  {
-    return test != DpTestDisplay::None ? DpAuxStatus::Ack : source_.auxWrite(address, bytes, size);
-  }
-  DpAuxStatus readEdid(size_t offset, uint8_t *bytes, size_t size)
-  {
-    if (test == DpTestDisplay::None) return source_.readEdid(offset, bytes, size);
-    for (size_t i = 0; i < size; ++i) bytes[i] = dpTestEdid(test, offset + i);
-    return DpAuxStatus::Ack;
-  }
+  DpAuxStatus auxRead(uint32_t address, uint8_t *bytes, size_t size) { return source_.auxRead(address, bytes, size); }
+  DpAuxStatus auxWrite(uint32_t address, const uint8_t *bytes, size_t size) { return source_.auxWrite(address, bytes, size); }
+  DpAuxStatus readEdid(size_t offset, uint8_t *bytes, size_t size) { return source_.readEdid(offset, bytes, size); }
   bool setPhy(uint32_t rateKhz, unsigned lanes, bool enhanced, unsigned swing, unsigned preemphasis)
   {
     return source_.setPhy(rateKhz, lanes, enhanced, swing, preemphasis);

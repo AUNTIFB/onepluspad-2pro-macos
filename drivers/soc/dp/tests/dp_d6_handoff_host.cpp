@@ -896,7 +896,7 @@ void testOpenLink()
 {
   const Log up{"hold", "power", "start 3840", "plugged", "sound ready"};
   Rig r;
-  r.out.test = DpTestDisplay::Uhd;
+  r.out.test(DpTestDisplay::Uhd);
   r.port(true);
   CHECK(r.run() == up && r.m.scanned == dpuTiming(kRb2160p60) && r.out.status() == Hotplug::Active);
   const Sm8750DpDisplay &s = r.m.shown;
@@ -918,10 +918,19 @@ void testOpenLink()
   r.port(false);
   r.run();
   r.m.off();
-  r.out.test = DpTestDisplay::Qhd;
+  r.out.test(DpTestDisplay::Qhd);
   r.port(true);
   CHECK((r.run() == Log{"hold", "power", "start 2560", "plugged", "sound ready"}) && !r.m.transfers);
   CHECK(s.count == 1 && s.modes[0].timing == dpuTiming(kRb1440p60) && s.product != product && std::string(s.name) == "DisplayPort");
+  r.port(false);
+  r.run();
+  r.m.off();
+  r.out.test(DpTestDisplay::Uhd120);
+  r.port(true, false, 3);
+  CHECK(r.run() == up && s.count == 3 && s.modes[2].refresh == 120u << 16);
+  r.d.mode = s.modes[2].timing;
+  CHECK((r.run() == Log{"sound silent", "stop", "start 3840", "plugged", "sound ready"}) && !r.m.transfers);
+  CHECK(r.m.scanned.pixelKhz == 1188000 && r.m.scannedDsc.slices == 4 && r.out.link().lanes == 4);
 }
 
 }  // namespace
