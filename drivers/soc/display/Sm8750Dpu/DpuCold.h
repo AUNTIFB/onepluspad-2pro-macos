@@ -98,8 +98,11 @@ constexpr uint32_t kGdscCfgUp = 1u << 16, kGdscCfgDown = 1u << 15;
 constexpr uint32_t kCcAon[] = {0xe07c, 0xe05c, 0xc00c, 0xc008, 0xf000};
 constexpr unsigned kCcAonCount = sizeof kCcAon / sizeof kCcAon[0];
 
-// VBIF (the downstream sde_hw_vbif.c set_axi_halt: CLKON bit 0 forced, AXI_HALT_CTRL0 bit 0 the request, CTRL1 bit 0 the ack).
+// VBIF (the downstream sde_hw_vbif.c set_axi_halt: CLKON bit 0 forced, AXI_HALT_CTRL0 bit 0 the request, CTRL1 bit 0 the ack; and
+// get_axi_halt_status: where no ack comes, bits 4 and 5, a port that is idle, say the same).
 constexpr uint32_t kVbifClkOn = 0x004, kVbifAxiHalt0 = 0x208, kVbifAxiHalt1 = 0x20c;
+constexpr uint32_t kVbifAxiAck = 1u << 0, kVbifAxiIdle = 3u << 4;
+constexpr uint32_t kVbifAckUs = 4000;
 // VBIF configuration (dpu_hw_vbif.c): IN_RD_LIM_CONF0..3, IN_WR_LIM_CONF0..3, AMEMTYPE_CONF0/1, QOS_RP_REMAP and QOS_LVL_REMAP.
 constexpr uint32_t vbifWord(unsigned i)
 {
@@ -903,10 +906,15 @@ struct Run {
     // rebuilds only the link and panel without running mdssOn() / dpuOn() against an uncollapsed MDSS GDSC.
     set(kVbif + kVbifClkOn, 1);
     wr(kVbif + kVbifAxiHalt0, 1);
-    if (!poll(kVbif + kVbifAxiHalt1, 1, 1, 100, 4000, "VBIF's AXI port did not halt")) {
+    uint32_t port = io.rd(kVbif + kVbifAxiHalt1);
+    for (uint32_t us = 0; !(port & kVbifAxiAck) && us < kVbifAckUs; us += 100) {
+      io.delayUs(100);
+      port = io.rd(kVbif + kVbifAxiHalt1);
+    }
+    if (!(port & (kVbifAxiAck | kVbifAxiIdle))) {
       wr(kVbif + kVbifAxiHalt0, 0);
       wr(kVbif + kVbifClkOn, s.vbifClkOn);
-      return false;
+      return fail("VBIF's AXI port did not halt");
     }
     r.reached = kMdssOff;
     if (!branch(kCcVsync, false) || !branch(kCcMdpLut, false) || !rcgPark(kRcgMdp, true) || !escapes(true)) return false;

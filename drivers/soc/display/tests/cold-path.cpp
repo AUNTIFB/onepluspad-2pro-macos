@@ -47,7 +47,8 @@ struct Model {
   uint64_t now = 0;
   bool mmcx = true, vddioOn = true;
   bool ucscWriteOnly = false;   // the UCSC's coefficients read as 0: nothing says that they read back
-  bool failDsiPll = false, failVbif = false, failDcs = false, failLatch = false;
+  bool failDsiPll = false, failDcs = false, failLatch = false;
+  uint32_t vbifPort = kVbifAxiAck; // what AXI_HALT_CTRL1 reads on a request
   uint32_t rate[2] = {};           // L and ALPHA as PLL0 last took them while it ran
   uint32_t slaveAtStart[4] = {};   // the slave's OUTDIV_RATE, CLK_CFG0, CLK_CFG1 DSICLK_SEL, PERF_OPTIMIZE as the master PLL starts
   std::vector<std::string> violations;
@@ -144,7 +145,7 @@ struct Model {
     if (dispcc(pa)) return storeCc(uint32_t(pa - kDispCc), v);
     for (unsigned g : kPinList)
       if (pa == pinIo(g)) events.push_back({now, int(g), (v & kPinOut) != 0});
-    if (pa == kVbif + kVbifAxiHalt0) reg[kVbif + kVbifAxiHalt1] = failVbif ? 0 : v & 1u;
+    if (pa == kVbif + kVbifAxiHalt0) reg[kVbif + kVbifAxiHalt1] = v & 1u ? vbifPort : 0;
     for (unsigned l = 0; l < 2; ++l) {
       const uint64_t p = kDsiPhy[l];
       if (pa == p + kPhyRefgen) reg[p + kPhyStatus] = v & 1u;
@@ -218,7 +219,7 @@ struct Model {
       reg[pa] = (v & 0x7fffffffu) | (on ? 1u << 31 : 0);
       reg[kDispCc + kCcGdscCfg] = on ? kGdscCfgUp : kGdscCfgDown;
       if (!on) {   // a fetch still under way at the memory port is never answered after the rebuild
-        if (!(get(kVbif + kVbifAxiHalt1) & 1u)) violations.push_back("the GDSC off with VBIF's AXI port open");
+        if (!get(kVbif + kVbifAxiHalt1)) violations.push_back("the GDSC off with VBIF's AXI port open");
         collapseGdsc();
       }
       return;
@@ -454,16 +455,17 @@ static void noViolations(const Model &m)
 #if SM8750_DPU_COMMAND_PANEL
 // Off and on again behind a sleeping panel: every word as before, the whole path armed for the frame that turns the display on, not one
 // packet sent, and no store to the second link, which this board does not have.
-static void behindTheCommandPanel(bool vbifFails)
+static void behindTheCommandPanel(uint32_t vbifPort)
 {
+  const bool vbifFails = !vbifPort;
   Model m;
   Boot b = boot(m);
   Snapshot s;
   const char *why = "";
   CHECK(capture(m, s, &why) && s.valid);
-  m.failVbif = vbifFails;
+  m.vbifPort = vbifPort;
   const Report off = powerOff(m, s);
-  m.failVbif = false;
+  m.vbifPort = kVbifAxiAck;
   CHECK(off.ok != vbifFails && off.reached == (vbifFails ? kLink : kMdssOff) && !off.refused);
   if (off.ok) {
     CHECK(!m.gdscOn());
@@ -485,8 +487,7 @@ static void behindTheCommandPanel(bool vbifFails)
 
 int main()
 {
-  behindTheCommandPanel(false);
-  behindTheCommandPanel(true);
+  for (uint32_t port : {kVbifAxiAck, 1u << 4, kVbifAxiIdle, 0u}) behindTheCommandPanel(port);
   std::printf("cold-path, a command-mode panel: %u checks, %u failures\n", gChecks, gFailures);
   return gFailures ? 1 : 0;
 }
@@ -647,11 +648,11 @@ static void offFailsUndo()
   Snapshot s;
   const char *why = "";
   CHECK(capture(m, s, &why));
-  m.failVbif = true;
+  m.vbifPort = 0;
   const Report off = powerOff(m, s);
   CHECK(!off.ok && off.reached == kLink && std::string(off.failed) == "VBIF's AXI port did not halt" && m.gdscOn());
   CHECK(!(m.get(kVbif + kVbifAxiHalt0) & 1u) && m.get(kVbif + kVbifClkOn) == 0);
-  m.failVbif = false;
+  m.vbifPort = kVbifAxiAck;
   m.stored.clear();
   const Report undo = powerOn(m, s, off.reached);
   CHECK(undo.ok && m.storesIn(kMdp, kMdp + kMdpBytes) == 0 && m.storesIn(kVbif, kVbif + 0x1000) == 0 && differences(m, b, true) == 0);
