@@ -37,6 +37,7 @@ struct PumpStatus {
     bool exhausted = false;        // with these source capabilities the walk could not reach the pump's window
     uint16_t ppsCellMa = 0;        // the cell row's current; the model limits FCC to twice it
     uint16_t ppsTargetMa = 0;      // the bus current the session aims at
+    bool asks = false;             // it can find out what the adapter is without charging the cell (PumpWant::ask)
 };
 // What the model wants from the pump session each tick.
 struct PumpWant {
@@ -52,6 +53,7 @@ struct PumpWant {
     bool ppsEntered = false;       // every write of the entry sequence was acknowledged
     uint16_t ppsMv = 0, ppsMa = 0; // the request the firmware acknowledged last
     bool ppsRefused = false;       // the last request was refused
+    bool ask = false;              // the cell may not charge now: the session only finds out what the adapter is
     bool bypass = false;           // SUPERVOOC at the charge limit: carry the tablet, hold the battery current near zero
     bool confirmed = false;        // the model holds PHY-confirmed SUPERVOOC evidence for this source
 };
@@ -63,7 +65,8 @@ inline bool operator==(const PumpStatus &a, const PumpStatus &b) {
         a.faulted == b.faulted && a.suspended == b.suspended && a.end == b.end && a.seen == b.seen &&
         a.sourceLost == b.sourceLost &&
         a.ppsReady == b.ppsReady && a.ppsWantMv == b.ppsWantMv && a.ppsWantMa == b.ppsWantMa &&
-        a.exhausted == b.exhausted && a.ppsCellMa == b.ppsCellMa && a.ppsTargetMa == b.ppsTargetMa;
+        a.exhausted == b.exhausted && a.ppsCellMa == b.ppsCellMa && a.ppsTargetMa == b.ppsTargetMa &&
+        a.asks == b.asks;
 }
 inline bool operator!=(const PumpStatus &a, const PumpStatus &b) { return !(a == b); }
 inline bool operator==(const PumpWant &a, const PumpWant &b) {
@@ -71,7 +74,7 @@ inline bool operator==(const PumpWant &a, const PumpWant &b) {
         a.online == b.online && a.attachment == b.attachment && a.sequence == b.sequence &&
         a.kind == b.kind && a.ppsMinMv == b.ppsMinMv && a.ppsMaxMv == b.ppsMaxMv &&
         a.ppsLimitMa == b.ppsLimitMa && a.ppsEntered == b.ppsEntered && a.ppsMv == b.ppsMv &&
-        a.ppsMa == b.ppsMa && a.ppsRefused == b.ppsRefused && a.bypass == b.bypass &&
+        a.ppsMa == b.ppsMa && a.ppsRefused == b.ppsRefused && a.ask == b.ask && a.bypass == b.bypass &&
         a.confirmed == b.confirmed;
 }
 inline bool operator!=(const PumpWant &a, const PumpWant &b) { return !(a == b); }

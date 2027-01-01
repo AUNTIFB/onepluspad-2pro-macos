@@ -305,6 +305,7 @@ private:
         pumpWant.ppsRefused = pps && r.pps.refused;
         pumpWant.bypass = bypass;
         pumpWant.confirmed = online && r.evidence;
+        pumpWant.ask = want && kind == PumpWant::Svooc && r.ask;
         pumpWant.buckSampled = false;
         pumpWant.buckUA = 0;
     }
@@ -525,7 +526,8 @@ private:
         const bool reported = pumpWant.online && int32_t(st.seen - gateSeq) >= 0;
         const bool unmeasured = (st.ready || st.ppsReady) && !reported &&
             (!pumpWant.online || now < gateAt + PumpRoute::openMs);
-        const bool canProbe = dedicated && (pumpCellOk(f) || bypassCellOk(f)) && !st.blocked && !st.suspended;
+        const bool mayCharge = pumpCellOk(f) || bypassCellOk(f);
+        const bool canProbe = dedicated && (mayCharge || (st.asks && !f.stop && !f.inputSuspend)) && !st.blocked && !st.suspended;
         if (fresh && st.delivering) {
             if (svooc) { r.svooc.deliveredNow(now); r.failures = 0; r.backoff = false; r.svooc.restore = false; }
             else { r.pps.slots.deliveredNow(now); r.pps.slots.restore = false; }
@@ -604,7 +606,7 @@ private:
         pumpFirst = unmeasured || (allowed && !r.tail && canProbe && now < gateAt + PumpRoute::openMs &&
             supply.path == Supply::Base && !idle) || (r.pps.waiting && now < r.pps.waitSince + PumpRoute::openMs);
         if (r.reserved && !idle && now < r.reserveUntil) return;
-        if (idle && allowed && !r.pps.reserved) { openSession(PumpWant::Svooc, s, now); return; }
+        if (idle && allowed && !r.pps.reserved) { openSession(PumpWant::Svooc, s, now); r.ask = !mayCharge; return; }
         r.reserved = false;
         if (r.pps.reserved && !ppsIdle && now < r.pps.reserveUntil) return;
         if (ppsIdle) { openSession(PumpWant::Pps, s, now); return; }

@@ -50,6 +50,7 @@ struct AdspPump {
         case Present: case DummyStart: case Ongoing:
             if (type && !svooc(type)) { stop(PumpStatus::Declined); return; }
             status.responded = true;
+            if (nameOnly) { stop(PumpStatus::Declined); return; }
             if (what == Ongoing) status.delivering = status.needsBuckOff = true;
             // A handshake resets the firmware's temperature and permission. Notifications merge: the first event may
             // be the charge itself.
@@ -85,14 +86,15 @@ struct AdspPump {
         input = in;
         if (want.attachment != attachment) {
             attachment = want.attachment;
-            status.faulted = status.responded = false;
+            status.faulted = status.responded = asked = false;
             if (phase == Off) status.end = PumpStatus::Idle;
         }
         const bool open = want.session && want.kind == PumpWant::Svooc;
         const bool cell = in.ageMs < staleMs && in.mv < overvoltageMv;
         if (phase == Off) {
             if (open && !opened) {
-                opened = true;
+                opened = asked = true;
+                nameOnly = want.ask || !window(in, board);
                 restarted = status.responded = false;
                 status.end = PumpStatus::Running;
                 phase = Opening;
@@ -107,8 +109,10 @@ struct AdspPump {
             else if ((phase == Starting || phase == Allowed) && now >= tempAt + staleMs) stop(PumpStatus::Failed);
         }
         if (!open) opened = false;
-        // The window is for the start: from then on the firmware checks the same itself.
-        status.ready = cell && in.qualified && (phase != Off || window(in, board));
+        // The window is for the start: from then on the firmware checks the same itself. Outside it the adapter is still
+        // asked once what it is, as oplus_vooc_switch_check_work does, and not allowed to charge.
+        status.ready = cell && in.qualified && (phase != Off || !asked || window(in, board));
+        status.asks = !asked || (phase != Off && nameOnly);
         status.seen = want.sequence;
         return status;
     }
@@ -155,6 +159,8 @@ private:
     Input input;
     bool opened = false;                  // this want had its session
     bool restarted = false;
+    bool asked = false;                   // a session ran on this attachment
+    bool nameOnly = false;                // this one is for the adapter's name alone
     uint32_t attachment = 0;
     uint64_t tempAt = 0, startedAt = 0, heardAt = 0, retryAt = 0;
 

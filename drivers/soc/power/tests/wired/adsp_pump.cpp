@@ -21,7 +21,7 @@ struct Sim {
     uint8_t type = svoocType;
     uint64_t dueAt = 0;
     uint32_t status = 0, icl = Supply::releaseUA;
-    unsigned handshakes = 0;
+    unsigned handshakes = 0, sessions = 0;
     uint32_t ageMs = 0;
     bool lose = false;                             // the answer to the next temperature
     uint64_t lostUntil = 0;
@@ -77,6 +77,7 @@ struct Sim {
         if (w.lever == ChgEn) f.battery.enable = w.value;
         if (w.lever == SvoocEn) {
             enabled = w.value;
+            sessions += enabled;
             handshakes = 0;
             dueAt = enabled && f.usb.online && type ? now + 1000 : 0;
         }
@@ -206,8 +207,23 @@ static void window() {
         Sim s;
         s.f.battery.temp = c.temp; s.f.battery.capacity = c.capacity; s.f.battery.mv = c.mv;
         s.plug(); s.run(10000);
-        assert(s.fast() == c.runs);
+        assert(s.fast() == c.runs && s.m.supply.pump.evidence);   // the adapter is known either way
+        if (c.runs) continue;
+        assert(s.normal() && s.sessions == 1);
+        s.run(600000);
+        assert(s.normal() && s.sessions == 1);     // and not asked again
+        s.f.battery.temp = 250; s.f.battery.capacity = 9000; s.f.battery.mv = 4200;
+        s.run(60000);
+        assert(s.fast());
     }
+    Sim full;
+    full.f.battery.capacity = 10000; full.f.battery.mv = 4480; full.f.battery.ma = 0;
+    full.plug(); full.run(10000);
+    assert(full.normal() && full.sessions == 1 && full.m.supply.pump.evidence);
+    full.unplug(); full.run(8000);
+    assert(!full.m.supply.pump.evidence);
+    full.type = 0; full.plug(); full.run(600000);
+    assert(full.normal() && full.sessions == 2 && !full.m.supply.pump.evidence);
     // Only the start is gated: the firmware ends a running charge itself, but not past the cell's voltage limit.
     Sim s = Sim::charge();
     s.f.battery.capacity = 9700; s.f.battery.mv = 4400; s.run(5000);
@@ -224,6 +240,13 @@ static void limitHeld() {
     s.f.limit = 80; s.f.battery.capacity = 8000; s.f.battery.mv = 4200;
     s.run(5000);
     assert(s.normal() && s.m.held && !s.m.pumpWant.bypass);
+    // Plugged in while it holds: the adapter is asked once, and charges when the limit goes.
+    Sim at;
+    at.f.limit = 80; at.f.battery.capacity = 8000; at.f.battery.mv = 4200;
+    at.plug(); at.run(600000);
+    assert(at.m.held && at.normal() && at.sessions == 1 && at.m.supply.pump.evidence);
+    at.f.limit = 100; at.run(60000);
+    assert(at.fast());
 }
 
 static void lost() {

@@ -67,6 +67,7 @@ struct PumpRoute {
 
     PumpWant::Kind kind = PumpWant::Svooc;   // of the session open or closing, else of the last one
     bool open = false;                // a session is open
+    bool ask = false;                 // ... to find out what the adapter is, the cell not to be charged
     bool closing = false;             // withdrawn, not reported closed yet: the pump still owns the input
     uint64_t openedAt = 0, closingAt = 0;
     uint32_t openSeq = 0;             // PumpWant::sequence of this session's open
