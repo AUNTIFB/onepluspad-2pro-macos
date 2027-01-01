@@ -47,7 +47,8 @@ struct Model {
   uint64_t now = 0;
   bool mmcx = true, vddioOn = true;
   bool ucscWriteOnly = false;   // the UCSC's coefficients read as 0: nothing says that they read back
-  bool failDsiPll = false, failVbif = false, failDcs = false;
+  bool failDsiPll = false, failVbif = false, failDcs = false, failLatch = false;
+  uint32_t rate[2] = {};           // L and ALPHA as PLL0 last took them while it ran
   uint32_t slaveAtStart[4] = {};   // the slave's OUTDIV_RATE, CLK_CFG0, CLK_CFG1 DSICLK_SEL, PERF_OPTIMIZE as the master PLL starts
   std::vector<std::string> violations;
   std::vector<Bytes> dcs[2];
@@ -227,7 +228,10 @@ struct Model {
         reg[pa] = v;
         const uint32_t mode = get(kDispCc + p + kPllMode);
         const bool lock = get(kDispCc + p + kPllOpmode) == kPllRun && (mode & kPllResetN) && (get(kDispCc + p + 0x10) & 0xffffu);
-        reg[kDispCc + p + kPllMode] = (mode & ~kPllLockDet & ~(lock ? kPllPcalNotDone : 0u)) | (lock ? kPllLockDet : 0u);
+        const bool taken = (mode & kPllLatch) && !failLatch;
+        if (taken && !p) rate[0] = get(kDispCc + kPllL), rate[1] = get(kDispCc + kPllAlpha);
+        reg[kDispCc + p + kPllMode] = (mode & ~(kPllLockDet | kPllLatchAck) & ~(lock ? kPllPcalNotDone : 0u)) |
+                                      (lock ? kPllLockDet : 0u) | (taken ? kPllLatchAck : 0u);
         const unsigned n = p ? 1 : 0;
         if (!pllRuns(n) && (ccPllOf(true, get(kDispCc + kRcgCmd[kRcgMdp] + 4)) == n ||
                             ccPllOf(false, get(kDispCc + kRcgCmd[kRcgAhb] + 4)) == n)) {
@@ -730,6 +734,44 @@ static void refusals()
   }
 }
 
+// Both boot chains' PLL0: the phone's at 337 MHz goes up and back, the tablet's at 575 is left alone.
+static void mdpClock()
+{
+  constexpr uint64_t l = kDispCc + kPllL, alpha = kDispCc + kPllAlpha, mode = kDispCc + kPllMode, cfg = kDispCc + kRcgCmd[kRcgMdp] + 4;
+  const auto at = [&](Model &m, uint32_t bootL, uint32_t bootAlpha) {
+    boot(m);
+    m.reg[cfg] = 0x00100105;
+    m.reg[l] = bootL;
+    m.reg[alpha] = bootAlpha;
+  };
+  {
+    Model m;
+    at(m, 0x002a0034, 0xa800);
+    const uint32_t before = m.get(mode);
+    MdpClock c;
+    for (unsigned i = 0; i < 2; ++i) CHECK(c.raise(m) && m.rate[0] == 0x002a0059 && m.rate[1] == 0xd800 && m.get(mode) == before);
+    CHECK(m.stored.size() == 4);   // the second found it up
+    c.restore(m);
+    c.restore(m);
+    CHECK(m.rate[0] == 0x002a0034 && m.rate[1] == 0xa800 && m.get(mode) == before && m.stored.size() == 8 && m.violations.empty());
+    m.failLatch = true;
+    CHECK(!c.raise(m) && m.get(mode) == before);
+    m.failLatch = false;
+    c.restore(m);
+    CHECK(m.rate[0] == 0x002a0034 && m.violations.empty());
+  }
+  {
+    Model m;
+    at(m, 0x002a0059, 0xd800);
+    MdpClock c;
+    CHECK(c.raise(m));
+    c.restore(m);
+    CHECK(m.stored.empty());
+    m.reg[cfg] = 0x00100405;   // PLL1
+    CHECK(!c.raise(m) && m.stored.empty());
+  }
+}
+
 int main()
 {
   packets();
@@ -742,6 +784,7 @@ int main()
   offFailsUndo();
   dcsFailsUndo();
   refusals();
+  mdpClock();
   std::printf("cold-path: %u checks, %u failures\n", gChecks, gFailures);
   return gFailures ? 1 : 0;
 }

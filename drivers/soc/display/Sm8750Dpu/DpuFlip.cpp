@@ -825,7 +825,8 @@ IOReturn outputFunction(Sm8750DpuOutputRequest *r)
       if (!gExternal.pages) gExternal.pages = static_cast<uint64_t *>(IOMalloc(smmu::kExternalSurfaces.slotPages() * sizeof(uint64_t)));
       gExternalHw.underruns = 0;
       externalBandwidth(r->timing);
-      if (!externalHeld() || sm8750_bandwidth_settle() || !gExternal.start(r->timing, kExternalMixer, r->dsc)) {
+      if (!externalHeld() || sm8750_bandwidth_settle() || !externalClock(true) || !gExternal.start(r->timing, kExternalMixer, r->dsc)) {
+        externalClock(false);
         externalBandwidth({});
         result = kIOReturnError;
       }
@@ -833,6 +834,7 @@ IOReturn outputFunction(Sm8750DpuOutputRequest *r)
     }
     case kSm8750DpuOutputStop: {
       const bool clean = gExternal.stop();
+      externalClock(false);
       externalBandwidth({});
       if (!clean) result = kIOReturnTimeout;
       break;

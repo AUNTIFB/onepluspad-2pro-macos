@@ -34,6 +34,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "DpuSurvey.h"
+#include "Sm8750DpuOutput.h"
 #include "DpuPanel.h"
 #include "DpuUcsc.h"
 #if SM8750_DPU_COMMAND_PANEL
@@ -52,6 +53,7 @@ constexpr uint32_t kCcPll[2] = {0x0000, 0x1000};   // pll0, pll1 (their .offset)
 constexpr uint32_t kPllMode = 0x00, kPllOpmode = 0x04, kPllUserCtl = 0x18;
 constexpr uint32_t kPllOutctrl = 1u << 0, kPllResetN = 1u << 2, kPllPcalNotDone = 1u << 8, kPllLockDet = 1u << 31;
 constexpr uint32_t kPllRun = 1u, kPllOutputs = 7u, kPllVote = 1u << 25;
+constexpr uint32_t kPllL = 0x10, kPllAlpha = 0x14, kPllLMask = 0xffff, kPllLatch = 1u << 14, kPllLatchAck = 1u << 13;
 // What an MMCX collapse loses, in clk_lucid_evo_pll_configure's order: L (with CAL_L), ALPHA, CONFIG_CTL, _U, _U1, USER_CTL, _U,
 // TEST_CTL, _U.
 constexpr uint32_t kPllWords[] = {0x10, 0x14, 0x20, 0x24, 0x28, 0x18, 0x1c, 0x2c, 0x30};
@@ -266,6 +268,54 @@ constexpr const char *kVddio = kPanelVddio;
 constexpr uint64_t pinCfg(unsigned gpio) { return kTlmm + uint64_t(kTlmmStride) * gpio; }
 constexpr uint64_t pinIo(unsigned gpio) { return pinCfg(gpio) + 4; }
 constexpr uint32_t kPinFunc = 0xfu << 2, kPinOe = 1u << 9, kPinOut = 1u << 1;
+
+// The MDP clock while an external picture is scanned out. A boot chain sets what its own panel takes, 575 MHz on one board and 337 on
+// another, from PLL0 over 3; an external mode is admitted by the highest rate (Sm8750DpuOutput.h), which has its voltage all the time.
+struct MdpClock {
+  static constexpr uint32_t kCfgMask = 0x71f, kPll0Over3 = 1u << kRcgSrcShift | 5;   // SRC_SEL, and HID_DIV: 2 * 3 - 1
+  static constexpr uint32_t kTopL = 89, kTopAlpha = 0xd800;                          // of 19.2 MHz
+  static_assert((uint64_t(kTopL) << 16 | kTopAlpha) * 19200 / 3 >> 16 == kSm8750DpuMdpKhz);
+
+  uint32_t bootL = 0, bootAlpha = 0;   // 0: the clock runs as the boot chain left it
+
+  template <class Io>
+  bool raise(Io &io)
+  {
+    constexpr uint64_t pll = kDispCc + kCcPll[0];
+    const uint32_t l = io.rd(pll + kPllL), alpha = io.rd(pll + kPllAlpha), top = (l & ~kPllLMask) | kTopL;
+    if ((io.rd(kDispCc + kRcgCmd[kRcgMdp] + 4) & kCfgMask) != kPll0Over3 || !pllRunning(io.rd(pll + kPllMode), io.rd(pll + kPllOpmode)))
+      return false;
+    if (l == top && alpha == kTopAlpha) return true;
+    bootL = l;
+    bootAlpha = alpha;
+    return rate(io, top, kTopAlpha);
+  }
+  template <class Io>
+  void restore(Io &io)
+  {
+    if (bootL) rate(io, bootL, bootAlpha);
+    bootL = 0;
+  }
+
+ private:
+  // clk-alpha-pll.c __alpha_pll_trion_set_rate with lucid_5lpe's latch: a running PLL takes another rate, its output on. L shares its
+  // word with the calibration's.
+  template <class Io>
+  static bool rate(Io &io, uint32_t l, uint32_t alpha)
+  {
+    constexpr uint64_t pll = kDispCc + kCcPll[0];
+    io.wr(pll + kPllL, l);
+    io.wr(pll + kPllAlpha, alpha);
+    io.wr(pll + kPllMode, io.rd(pll + kPllMode) | kPllLatch);
+    io.delayUs(1);
+    const bool taken = io.rd(pll + kPllMode) & kPllLatchAck;
+    io.wr(pll + kPllMode, io.rd(pll + kPllMode) & ~kPllLatch);
+    bool locked = false;
+    for (unsigned us = 0; us < 1500 && !(locked = io.rd(pll + kPllMode) & kPllLockDet); ++us) io.delayUs(1);
+    io.delayUs(100);
+    return taken && locked;
+  }
+};
 
 // The stores the cold path may make: the three pins' output words, the DISPCC words named above, GCC's display AXI branch, and the
 // MDSS-powered blocks (MDSS top's UBWC words, the DPU, VBIF, both DSI hosts, PHYs with their lanes, and PLLs). Never DP, REGDMA, the

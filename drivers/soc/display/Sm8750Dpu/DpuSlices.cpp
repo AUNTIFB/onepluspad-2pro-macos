@@ -968,6 +968,21 @@ void sleepScanoutPostResume()
 }
 }  // namespace
 
+#if SM8750_DPU_EXTERNAL
+// Its caller has the external output held, so a sleep neither captures the raised rate nor powers the display down under it.
+bool sm8750dpu::externalClock(bool on)
+{
+  static cold::MdpClock clock;
+  if (!gColdSnap) return !on;
+  const bool raised = clock.bootL;
+  const bool ok = on ? clock.raise(gColdIo) : (clock.restore(gColdIo), true);
+  if (!ok || raised != bool(clock.bootL))
+    note("external output: the MDP clock %s (PLL0 l %08x alpha %08x): %s", on ? "up to 575 MHz" : "back to the boot's",
+         gColdIo.rd(kDispCc + cold::kCcPll[0] + cold::kPllL), gColdIo.rd(kDispCc + cold::kCcPll[0] + cold::kPllAlpha), ok ? "ok" : "FAILED");
+  return ok;
+}
+#endif
+
 void dpuSlicesStart(IOService *dpu)
 {
   if (!gA.level || gService) return;

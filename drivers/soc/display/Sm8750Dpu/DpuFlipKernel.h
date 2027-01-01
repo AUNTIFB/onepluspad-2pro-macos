@@ -38,6 +38,7 @@ IOReturn steadyFunction(bool on);                           // Sm8750DpuSteady.h
 IOReturn outputFunction(Sm8750DpuOutputRequest *request);   // Sm8750DpuOutput.h
 bool externalHeld();         // it needs the display's power
 void externalBandwidth(const Sm8750DpuTiming &timing);      // Sm8750Dpu.cpp; no timing, none
+bool externalClock(bool on);                                // DpuSlices.cpp: the MDP clock's highest rate
 #else
 inline bool externalHeld() { return false; }
 #endif
